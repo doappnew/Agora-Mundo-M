@@ -659,5 +659,12 @@
  "Fermer": "Close",
  "Félicitations ! Votre boutique a été créée avec succès": "Congratulations! Your shop has been created successfully",
  "Modifier le prix et le stock": "Edit price and stock",
- "Quantité en stock": "Quantity in stock"
+ "Quantité en stock": "Quantity in stock",
+ "Demande non envoyée. Vérifiez :": "Request not sent. Check:",
+ "Demande non envoyée.": "Request not sent.",
+ "Acceptez la charte ci-dessus pour pouvoir envoyer.": "Accept the charter above to be able to send.",
+ "Envoyer ma demande de boutique": "Send my shop request",
+ "Dernière étape : envoyez la demande de votre boutique →": "Last step: send your shop request →",
+ "Inscrits sans demande de boutique": "Registered without a shop request",
+ "Ils doivent ouvrir « Ma boutique », remplir le formulaire et l’envoyer.": "They need to open “My shop”, fill in the form and send it."
 }

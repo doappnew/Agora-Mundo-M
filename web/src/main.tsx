@@ -103,6 +103,7 @@ function Layout() {
         </div>}
       </header>
       <Congrats />
+      {me?.subscription && !me.store && pathname !== '/merchant/store' && <Link to="/merchant/store" className="block bg-coral px-4 py-2 text-center text-sm font-bold text-white">{t('Dernière étape : envoyez la demande de votre boutique →')}</Link>}
       <main className="mx-auto max-w-7xl px-3 py-3">
         <Routes>
           <Route path="/" element={<Home />} />

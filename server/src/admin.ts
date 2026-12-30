@@ -33,6 +33,13 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     return row;
   });
 
+  // Inscrits qui n'ont pas encore envoyé le formulaire de leur boutique.
+  app.get('/api/admin/stores-incomplete', async req => {
+    await g.role(req, 'moderator', 'finance');
+    return db.q(`select distinct u.username, s.starts_at from subscriptions s join users u on u.id=s.user_id
+      where not exists(select 1 from stores st where st.owner_id=u.id) order by s.starts_at desc limit 100`);
+  });
+
   app.get('/api/admin/stores', async req => {
     await g.role(req, 'moderator', 'finance');
     const { q = '' } = parse(z.object({ q: z.string().max(60).optional() }), req.query);

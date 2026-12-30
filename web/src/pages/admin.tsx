@@ -37,7 +37,7 @@ function Dashboard() {
   const L: [string, string, boolean?][] = [['users', 'Utilisateurs'], ['customers', 'Clients'], ['merchants', 'Marchands'], ['active_stores', 'Boutiques actives'], ['suspended_stores', 'Boutiques suspendues'], ['pending_stores', 'Boutiques à valider'], ['new_stores', 'Nouvelles boutiques (30 j)'], ['products', 'Produits'], ['orders', 'Commandes payées'], ['volume', 'Volume des ventes', true], ['commissions', 'Commissions', true], ['subscriptions', 'Inscriptions encaissées', true], ['due_pending', 'Dû en attente', true], ['due_available', 'Dû disponible', true], ['paid_out', 'Reversements réalisés', true], ['pending_payments', 'Paiements en attente'], ['failed_payments', 'Paiements annulés'], ['review_payments', 'Paiements à examiner']];
   return <State data={data} error={error}>{() => <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{L.map(([k, l, money]) => <Stat key={k} label={l} value={money ? pi(data[k]) : data[k]} />)}</div>}</State>;
 }
-const Stores = () => <List search path="/admin/stores" row={(s, act) => {
+const StoreList = () => <List search path="/admin/stores" row={(s, act) => {
   const review = (verification: string, note?: string) => act(`/admin/stores/${s.id}`, 'POST', { verification, note });
   const state = s.verification === 'verified' ? 'Validée' : s.review_note ? 'Refusée' : 'En attente de validation';
   return <><div className="flex w-full items-center gap-3">{s.logo_url && <img src={s.logo_url} alt="" className="size-12 rounded-lg object-cover" />}
@@ -52,6 +52,15 @@ const Stores = () => <List search path="/admin/stores" row={(s, act) => {
     {s.verification === 'verified' && <Btn onClick={() => review('unverified')}>{t('Retirer la validation')}</Btn>}
     <Btn onClick={() => act(`/admin/stores/${s.id}`, 'POST', { status: s.status === 'active' ? 'suspended' : 'active' })}>{s.status === 'active' ? 'Suspendre' : 'Réactiver'}</Btn></>; }} />;
 const Products = () => <List search path="/admin/products" row={(p, act) => <><Grow>{p.title} · {p.store} <span className="chip">{status(p.status)}</span></Grow><Btn onClick={() => act(`/admin/products/${p.id}`, 'POST', { blocked: p.status !== 'blocked' })}>{p.status === 'blocked' ? 'Débloquer' : 'Bloquer'}</Btn></>} />;
+
+function Incomplete() {
+  const data = useApi<any[]>('/admin/stores-incomplete').data;
+  if (!data?.length) return null;
+  return <div className="card mb-3 space-y-1 text-sm"><h3 className="font-bold">{t('Inscrits sans demande de boutique')} ({data.length})</h3>
+    <p className="text-xs text-ink/60">{t('Ils doivent ouvrir « Ma boutique », remplir le formulaire et l’envoyer.')}</p>
+    {data.map(u => <p key={u.username}>@{u.username}</p>)}</div>;
+}
+const Stores = () => <><Incomplete /><StoreList /></>;
 
 function Categories() {
   const [edit, setEdit] = useState<any>(null);

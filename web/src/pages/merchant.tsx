@@ -42,22 +42,37 @@ const EMPTY_STORE = { name: '', slug: '', description: '', about: '', country: '
 /** Adresse publique de boutique : minuscules sans accents, chiffres et tirets. */
 const slugify = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 40);
 const trimSlug = (s: string) => s.replace(/-+$/, '');
+/** Traduit « champ: erreur » en une phrase compréhensible, qui reste affichée près du bouton. */
+const FIELDS: Record<string, string> = { name: 'Nom commercial', slug: 'Identifiant (adresse publique)', country: 'Pays', city: 'Ville', address: 'Adresse commerciale (facultative)', contact: 'Coordonnées de contact', wallet_address: 'Adresse publique de votre portefeuille Pi (G…)', description: 'Description', about: 'Présentation du commerçant', shipping_policy: 'Politique de livraison', return_policy: 'Politique de retour', delivery_zones: 'Zones de livraison', logo_url: 'Logo', banner_url: 'Bannière' };
+const explain = (message: string) => {
+  const bad = [...new Set(message.split(' ; ').map(x => FIELDS[x.split(/[.:]/)[0]]).filter(Boolean))];
+  return bad.length ? `${t('Demande non envoyée. Vérifiez :')} ${bad.map(x => t(x)).join(', ')}` : `${t('Demande non envoyée.')} ${t(message)}`;
+};
 function StoreForm({ initial }: { initial: typeof EMPTY_STORE }) {
   const [f, set] = useState(initial);
   const [zones, setZones] = useState<Zone[]>(() => ((initial as any).delivery_zones?.length ? (initial as any).delivery_zones : [{ country: countryValue(initial.country ?? ''), city: '', fee: Number(initial.shipping_fee ?? 0), delay: '' }]));
   const zone = (i: number, x: Partial<Zone>) => setZones(z => z.map((v, n) => n === i ? { ...v, ...x } : v));
   const options = (current: string) => <><option value="">{t('Choisir un pays')}</option>{current && !COUNTRIES.some(c => c.value === current) && <option value={current}>{current}</option>}{COUNTRIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}</>;
   const { busy, run } = useAction();
+  const { toast, refresh } = useSession();
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState('');
   const signed = !!(initial as any).charter_version;
   const [agreed, setAgreed] = useState(false);
-  const { refresh } = useSession();
   const field = (k: keyof typeof EMPTY_STORE, label: string, long = false, required = false) => <label className="block text-xs font-bold">{t(label)}
-    {long ? <textarea className="field mt-1" rows={3} value={String(f[k] ?? '')} onChange={e => set({ ...f, [k]: e.target.value })} />
-      : <input className="field mt-1" required={required} value={String(f[k] ?? '')} onChange={e => set({ ...f, [k]: e.target.value })} />}</label>;
+    {long ? <textarea className="field mt-1" rows={3} maxLength={k === 'description' ? 500 : 2000} value={String(f[k] ?? '')} onChange={e => set({ ...f, [k]: e.target.value })} />
+      : <input className="field mt-1" required={required} maxLength={k === 'contact' ? 100 : k === 'city' ? 80 : 200} value={String(f[k] ?? '')} onChange={e => set({ ...f, [k]: e.target.value })} />}</label>;
   // À la création, l'identifiant suit le nom tant qu'il n'a pas été modifié à la main.
   const rename = (name: string) => set(x => ({ ...x, name, slug: !initial.slug && x.slug === trimSlug(slugify(x.name)) ? trimSlug(slugify(name)) : x.slug }));
   return (
-    <form className="card grid gap-3 md:grid-cols-2" onSubmit={async e => { e.preventDefault(); if (await run(() => api('/merchant/store', 'PUT', { ...f, slug: trimSlug(f.slug), shipping_fee: Number(zones[0].fee), delivery_zones: zones.map(z => ({ ...z, fee: Number(z.fee) })), charter_version: undefined, charterAccepted: signed ? undefined : agreed }), t('Boutique enregistrée'))) refresh(); }}>
+    <form className="card grid gap-3 md:grid-cols-2" onSubmit={async e => {
+      e.preventDefault(); setSaving(true); setProblem('');
+      try {
+        await api('/merchant/store', 'PUT', { ...f, slug: trimSlug(f.slug), wallet_address: String(f.wallet_address ?? '').replace(/\s/g, '').toUpperCase(), shipping_fee: Number(zones[0].fee), delivery_zones: zones.map(z => ({ ...z, fee: Number(z.fee) })), charter_version: undefined, charterAccepted: signed ? undefined : agreed });
+        toast(t('Boutique enregistrée')); refresh();
+      } catch (e: any) { setProblem(explain(e.message)); }
+      setSaving(false);
+    }}>
       <label className="block text-xs font-bold">{t('Nom commercial')}<input className="field mt-1" required minLength={3} maxLength={60} value={f.name} onChange={e => rename(e.target.value)} /></label>
       <label className="block text-xs font-bold">{t('Identifiant (adresse publique)')}<input className="field mt-1" required minLength={3} autoCapitalize="none" value={f.slug} onChange={e => set({ ...f, slug: slugify(e.target.value) })} />
         <span className="mt-1 block font-normal text-ink/60">{t('Rempli automatiquement. Exemple : infinity-store')}</span></label>
@@ -81,7 +96,9 @@ function StoreForm({ initial }: { initial: typeof EMPTY_STORE }) {
       </fieldset>
       {!signed && <Charter accepted={agreed} onChange={setAgreed} />}
       <p className="text-xs text-ink/60 md:col-span-2">{t('Ne saisissez jamais votre phrase secrète ni une clé commençant par S.')}</p>
-      <button className="btn md:col-span-2" disabled={(!signed && !agreed) || busy}>{t('Enregistrer')}</button>
+      {problem && <p role="alert" className="rounded-xl bg-coral/10 p-3 text-sm font-bold text-coral md:col-span-2">{problem}</p>}
+      {!signed && !agreed && <p className="text-xs text-coral md:col-span-2">{t('Acceptez la charte ci-dessus pour pouvoir envoyer.')}</p>}
+      <button className="btn md:col-span-2" disabled={(!signed && !agreed) || busy || saving}>{signed ? t('Enregistrer') : t('Envoyer ma demande de boutique')}</button>
     </form>
   );
 }
