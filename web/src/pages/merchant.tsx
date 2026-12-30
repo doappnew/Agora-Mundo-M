@@ -48,6 +48,14 @@ const explain = (message: string) => {
   const bad = [...new Set(message.split(' ; ').map(x => FIELDS[x.split(/[.:]/)[0]]).filter(Boolean))];
   return bad.length ? `${t('Demande non envoyée. Vérifiez :')} ${bad.map(x => t(x)).join(', ')}` : `${t('Demande non envoyée.')} ${t(message)}`;
 };
+const EXAMPLES: Record<string, string> = {
+  city: 'Ex. : Cotonou', address: 'Ex. : Carré 250, quartier Fidjrossè', contact: 'Ex. : +229 01 90 00 00 00 (WhatsApp)',
+  wallet_address: 'Ex. : GABC…WXYZ (56 caractères, commence par G)',
+  description: 'Ex. : Vêtements et accessoires africains pour femmes et enfants',
+  about: 'Ex. : Je suis couturière depuis 5 ans à Cotonou. Je fabrique mes modèles à la main.',
+  shipping_policy: 'Ex. : Expédition sous 2 jours. Livraison à domicile à Cotonou en 2 à 4 jours.',
+  return_policy: 'Ex. : Retour accepté sous 7 jours si l’article est neuf et non porté.',
+};
 function StoreForm({ initial }: { initial: typeof EMPTY_STORE }) {
   const [f, set] = useState(initial);
   const [zones, setZones] = useState<Zone[]>(() => ((initial as any).delivery_zones?.length ? (initial as any).delivery_zones : [{ country: countryValue(initial.country ?? ''), city: '', fee: Number(initial.shipping_fee ?? 0), delay: '' }]));
@@ -60,8 +68,8 @@ function StoreForm({ initial }: { initial: typeof EMPTY_STORE }) {
   const signed = !!(initial as any).charter_version;
   const [agreed, setAgreed] = useState(false);
   const field = (k: keyof typeof EMPTY_STORE, label: string, long = false, required = false) => <label className="block text-xs font-bold">{t(label)}
-    {long ? <textarea className="field mt-1" rows={3} maxLength={k === 'description' ? 500 : 2000} value={String(f[k] ?? '')} onChange={e => set({ ...f, [k]: e.target.value })} />
-      : <input className="field mt-1" required={required} maxLength={k === 'contact' ? 100 : k === 'city' ? 80 : 200} value={String(f[k] ?? '')} onChange={e => set({ ...f, [k]: e.target.value })} />}</label>;
+    {long ? <textarea className="field mt-1" rows={3} maxLength={k === 'description' ? 500 : 2000} placeholder={t(EXAMPLES[k] ?? '')} value={String(f[k] ?? '')} onChange={e => set({ ...f, [k]: e.target.value })} />
+      : <input className="field mt-1" required={required} maxLength={k === 'contact' ? 100 : k === 'city' ? 80 : 200} placeholder={t(EXAMPLES[k] ?? '')} value={String(f[k] ?? '')} onChange={e => set({ ...f, [k]: e.target.value })} />}</label>;
   // À la création, l'identifiant suit le nom tant qu'il n'a pas été modifié à la main.
   const rename = (name: string) => set(x => ({ ...x, name, slug: !initial.slug && x.slug === trimSlug(slugify(x.name)) ? trimSlug(slugify(name)) : x.slug }));
   return (
@@ -73,22 +81,23 @@ function StoreForm({ initial }: { initial: typeof EMPTY_STORE }) {
       } catch (e: any) { setProblem(explain(e.message)); }
       setSaving(false);
     }}>
-      <label className="block text-xs font-bold">{t('Nom commercial')}<input className="field mt-1" required minLength={3} maxLength={60} value={f.name} onChange={e => rename(e.target.value)} /></label>
-      <label className="block text-xs font-bold">{t('Identifiant (adresse publique)')}<input className="field mt-1" required minLength={3} autoCapitalize="none" value={f.slug} onChange={e => set({ ...f, slug: slugify(e.target.value) })} />
+      <label className="block text-xs font-bold">{t('Nom commercial')}<input className="field mt-1" required minLength={3} maxLength={60} placeholder={t('Ex. : Chez Amina Mode')} value={f.name} onChange={e => rename(e.target.value)} /></label>
+      <label className="block text-xs font-bold">{t('Identifiant (adresse publique)')}<input className="field mt-1" required minLength={3} autoCapitalize="none" placeholder={t('Ex. : chez-amina-mode')} value={f.slug} onChange={e => set({ ...f, slug: slugify(e.target.value) })} />
         <span className="mt-1 block font-normal text-ink/60">{t('Rempli automatiquement. Exemple : infinity-store')}</span></label>
-      <label className="block text-xs font-bold">{t('Pays')}<select className="field mt-1" aria-label={t('Pays')} required value={countryValue(f.country)} onChange={e => { const country = e.target.value; set({ ...f, country }); if (zones.length === 1 && (!zones[0].country || zones[0].country === countryValue(f.country))) zone(0, { country }); }}>{options(countryValue(f.country))}</select></label>{field('city', 'Ville', false, true)}
+      <label className="block text-xs font-bold">{t('Pays')}<select className="field mt-1" aria-label={t('Pays')} required value={countryValue(f.country)} onChange={e => { const country = e.target.value; set({ ...f, country }); if (zones.length === 1 && (!zones[0].country || zones[0].country === countryValue(f.country))) zone(0, { country }); }}>{options(countryValue(f.country))}</select><span className="mt-1 block font-normal text-ink/40">{t('Ex. : Bénin')}</span></label>{field('city', 'Ville', false, true)}
       {field('address', 'Adresse commerciale (facultative)')}{field('contact', 'Coordonnées de contact')}
       {field('wallet_address', 'Adresse publique de votre portefeuille Pi (G…)')}
       {field('description', 'Description', true)}{field('about', 'Présentation du commerçant', true)}
       {field('shipping_policy', 'Politique de livraison', true)}{field('return_policy', 'Politique de retour', true)}
-      {(['logo_url', 'banner_url'] as const).map(k => <label key={k} className="text-xs font-bold">{t(k === 'logo_url' ? 'Logo' : 'Bannière')}<input type="file" accept="image/*" className="field mt-1" onChange={e => { const file = e.target.files?.[0]; if (file) run(async () => { const url = await uploadImage(file); set(x => ({ ...x, [k]: url })); }); }} />{f[k] && <img src={f[k]!} alt="" className="mt-2 h-16 rounded-xl" />}</label>)}
+      {(['logo_url', 'banner_url'] as const).map(k => <label key={k} className="text-xs font-bold">{t(k === 'logo_url' ? 'Logo' : 'Bannière')}<input type="file" accept="image/*" className="field mt-1" onChange={e => { const file = e.target.files?.[0]; if (file) run(async () => { const url = await uploadImage(file); set(x => ({ ...x, [k]: url })); }); }} /><span className="mt-1 block font-normal text-ink/40">{t(k === 'logo_url' ? 'Ex. : image carrée avec le nom de votre boutique' : 'Ex. : photo large de vos produits')}</span>{f[k] && <img src={f[k]!} alt="" className="mt-2 h-16 rounded-xl" />}</label>)}
       <fieldset className="space-y-3 rounded-xl bg-cream p-3 md:col-span-2">
         <legend className="text-sm font-bold">{t('Zones de livraison')}</legend>
         <p className="text-xs text-ink/60">{t('Où livrez-vous ? Un acheteur hors de ces zones ne pourra pas commander. Laissez la ville vide pour couvrir tout le pays.')}</p>
         {zones.map((z, i) => <div key={i} className="grid grid-cols-2 gap-2 rounded-xl bg-white p-2 ring-1 ring-sand">
           <select required className="field col-span-2" aria-label={`${t('Pays desservi')} ${i + 1}`} value={z.country} onChange={e => zone(i, { country: e.target.value })}>{options(z.country)}</select>
-          <input className="field" placeholder={t('Ville (facultatif)')} maxLength={80} value={z.city} onChange={e => zone(i, { city: e.target.value })} />
+          <input className="field" placeholder={t('Ville (ex. : Cotonou)')} maxLength={80} value={z.city} onChange={e => zone(i, { city: e.target.value })} />
           <input className="field" type="number" min="0" step="any" required aria-label={t('Frais de livraison (Pi)')} placeholder={t('Frais de livraison (Pi)')} value={z.fee} onChange={e => zone(i, { fee: e.target.value as any })} />
+          <p className="col-span-2 text-xs text-ink/40">{t('Ex. : Bénin, Cotonou, frais 0,5 Pi (mettez 0 si la livraison est gratuite).')}</p>
           <input className="field col-span-2" placeholder={t('Délai (ex. : 2 à 4 jours)')} maxLength={60} value={z.delay} onChange={e => zone(i, { delay: e.target.value })} />
           {zones.length > 1 && <button type="button" className="col-span-2 text-xs underline" onClick={() => setZones(zones.filter((_, n) => n !== i))}>{t('Retirer')}</button>}
         </div>)}

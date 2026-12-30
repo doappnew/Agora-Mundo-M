@@ -54,11 +54,17 @@ const StoreList = () => <List search path="/admin/stores" row={(s, act) => {
 const Products = () => <List search path="/admin/products" row={(p, act) => <><Grow>{p.title} · {p.store} <span className="chip">{status(p.status)}</span></Grow><Btn onClick={() => act(`/admin/products/${p.id}`, 'POST', { blocked: p.status !== 'blocked' })}>{p.status === 'blocked' ? 'Débloquer' : 'Bloquer'}</Btn></>} />;
 
 function Incomplete() {
-  const data = useApi<any[]>('/admin/stores-incomplete').data;
+  const { data, reload } = useApi<any[]>('/admin/stores-incomplete');
+  const { busy, run } = useAction();
+  const { toast } = useSession();
   if (!data?.length) return null;
-  return <div className="card mb-3 space-y-1 text-sm"><h3 className="font-bold">{t('Inscrits sans demande de boutique')} ({data.length})</h3>
+  const message = `${t('Bonjour ! Votre inscription vendeur sur Agora Mundo est payée. Dernière étape : envoyez la demande de votre boutique ici (vous ne repayez pas) :')} pi://${location.host}/merchant/store`;
+  const copy = () => navigator.clipboard?.writeText(message).then(() => toast(t('Message copié.')), () => toast(message)) ?? toast(message);
+  return <div className="card mb-3 space-y-2 text-sm"><h3 className="font-bold">{t('Inscrits sans demande de boutique')} ({data.length})</h3>
     <p className="text-xs text-ink/60">{t('Ils doivent ouvrir « Ma boutique », remplir le formulaire et l’envoyer.')}</p>
-    {data.map(u => <p key={u.username}>@{u.username}</p>)}</div>;
+    {data.map(u => <div key={u.id} className="flex items-center justify-between gap-2"><span>@{u.username}{u.reminded_at && <span className="block text-xs text-ink/50">{t('Rappelé le')} {date(u.reminded_at)}</span>}</span>
+      <button className="btn-soft !py-1" disabled={busy} onClick={async () => { if (await run(() => api(`/admin/stores-incomplete/${u.id}/remind`, 'POST'), t('Rappel envoyé'))) reload(); }}>{t('Rappeler')}</button></div>)}
+    <button className="btn w-full" onClick={copy}>{t('Copier le message pour WhatsApp')}</button></div>;
 }
 const Stores = () => <><Incomplete /><StoreList /></>;
 

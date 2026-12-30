@@ -36,8 +36,25 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
   // Inscrits qui n'ont pas encore envoyé le formulaire de leur boutique.
   app.get('/api/admin/stores-incomplete', async req => {
     await g.role(req, 'moderator', 'finance');
-    return db.q(`select distinct u.username, s.starts_at from subscriptions s join users u on u.id=s.user_id
+    return db.q(`select distinct u.id, u.username, s.starts_at,
+      (select max(created_at) from notifications where user_id=u.id and kind='store_reminder') reminded_at
+      from subscriptions s join users u on u.id=s.user_id
       where not exists(select 1 from stores st where st.owner_id=u.id) order by s.starts_at desc limit 100`);
+  });
+
+  app.post<P>('/api/admin/stores-incomplete/:id/remind', async req => {
+    const u = await g.role(req, 'moderator');
+    const userId = id(req.params.id);
+    await db.tx(async q => {
+      const [waiting] = await q(`select 1 from subscriptions s where s.user_id=$1
+        and not exists(select 1 from stores where owner_id=$1)`, [userId]);
+      if (!waiting) fail(404, 'Cette personne n’a plus de demande à envoyer');
+      const [recent] = await q(`select 1 from notifications where user_id=$1 and kind='store_reminder' and created_at > now() - interval '1 day'`, [userId]);
+      if (recent) fail(409, 'Rappel déjà envoyé depuis moins de 24 heures');
+      await notify(q, userId, 'store_reminder');
+      await audit(q, u.id, 'store.reminded', `user:${userId}`);
+    });
+    return { ok: true };
   });
 
   app.get('/api/admin/stores', async req => {

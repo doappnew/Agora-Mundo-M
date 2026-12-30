@@ -56,6 +56,7 @@ function Menu() {
 
 const Soon = ({ title }: { title: string }) => <div className="py-20 text-center"><h1 className="text-xl">{t(title)}</h1><p className="mt-3 inline-block rounded-full bg-white px-5 py-2 text-base font-bold text-leaf">{t('À venir')}</p></div>;
 
+let sentToStore = false;
 function Layout() {
   const { pathname } = useLocation();
   const nav = useNavigate();
@@ -65,6 +66,9 @@ function Layout() {
   // Présence en ligne et pastille des messages non lus.
   const { me } = useSession();
   const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    if (!sentToStore && me?.subscription && !me.store && ['/', '/merchant', '/merchant/join'].includes(pathname)) { sentToStore = true; nav('/merchant/store', { replace: true }); }
+  }, [me, pathname]);
   useEffect(() => {
     if (!me) return setUnread(0);
     const ping = () => { if (!document.hidden) api<{ unread: number }>('/ping', 'POST').then(r => setUnread(r.unread), () => {}); };
