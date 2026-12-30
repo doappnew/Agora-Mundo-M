@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, useApi, useSession } from '../api.tsx';
 import { date, lang, pi, setLang, status, t } from '../i18n.ts';
-import { LEGAL, TERMS } from '../legal.ts';
+import { Articles } from '../legal-view.tsx';
+import { LEGAL, PRIVACY, TERMS } from '../legal.ts';
 import { Empty, Grid, Guard, State, useAction } from '../ui.tsx';
 import { COUNTRIES, findZone, normKey, zonesOf } from '../zones.ts';
 
@@ -135,9 +136,9 @@ export const Account = () => <Guard><AccountView /></Guard>;
 
 export function Legal() {
   const page = useParams().page ?? '';
-  const [title, body] = LEGAL[page] ?? LEGAL.terms!;
-  const sections: [string, string[]][] = title === LEGAL.terms![0] ? TERMS : [['', body]];
-  return <article className="card mx-auto max-w-2xl space-y-3"><h1 className="text-2xl">{t(title)}</h1>
-    {sections.map(([heading, list]) => <section key={heading} className="space-y-2">{heading && <h2 className="pt-2 text-lg">{t(heading)}</h2>}{list.map(p => <p key={p} className="text-sm">{t(p)}</p>)}</section>)}
-    {page === 'terms' && <Link className="btn-soft w-full" to="/legal/privacy">{t('Confidentialité')}</Link>}</article>;
+  const other = LEGAL[page];
+  const [title, sections] = page === 'privacy' ? ['Politique de confidentialité', PRIVACY] as const : other ? [other[0], null] as const : ['Conditions d’utilisation', TERMS] as const;
+  return <article className="card mx-auto max-w-2xl space-y-4 text-sm leading-relaxed"><h1 className="text-2xl">{t(title)}</h1>
+    {sections ? <Articles sections={sections} /> : other![1].map(p => <p key={p}>{t(p)}</p>)}
+    <Link className="btn-soft w-full" to={title === 'Conditions d’utilisation' ? '/legal/privacy' : '/legal/terms'}>{t(title === 'Conditions d’utilisation' ? 'Politique de confidentialité' : 'Conditions d’utilisation')}</Link></article>;
 }
