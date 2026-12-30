@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: agora-mundo-m
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - { key: NODE_VERSION, value: "22" }
+      - { key: NODE_ENV, value: production }
+      - { key: PI_HORIZON_URL, value: "https://api.mainnet.minepi.com" }
+      - { key: SESSION_SECRET, generateValue: true }
+      - { key: DATABASE_URL, sync: false }
+      - { key: PI_API_KEY, sync: false }
+      - { key: APP_WALLET_ADDRESS, sync: false }
+      - { key: PI_VALIDATION_KEY, sync: false }

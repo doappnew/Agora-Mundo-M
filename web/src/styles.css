@@ -1,0 +1,21 @@
+@import "tailwindcss";
+@theme {
+  --color-ink: #1f1f1f; --color-promo: #f5003d; --color-leaf: #ff007f; --color-coral: #ff007f; --color-gold: #ff007f; --color-cream: #fffbfc; --color-sand: #f2ecef;
+  --font-sans: "Roboto Variable", system-ui, sans-serif; --font-display: "Roboto Variable", system-ui, sans-serif;
+}
+@layer base { body { @apply text-ink font-sans antialiased; background: radial-gradient(70% 40% at 100% 8%, #f1f9ff 0%, transparent 70%), radial-gradient(65% 35% at 0% 62%, #f2faff 0%, transparent 70%), radial-gradient(45% 25% at 55% 35%, #ffffff 0%, transparent 70%), radial-gradient(90% 55% at 0% 0%, #fff4f8 0%, transparent 75%), radial-gradient(90% 55% at 100% 100%, #fff4f8 0%, transparent 75%), #fffbfd; background-attachment: fixed; } h1,h2,h3 { @apply font-display font-bold; } }
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff007f] to-[#ff007f] px-5 py-2.5 text-sm font-bold text-white transition hover:brightness-110 disabled:opacity-40; }
+@utility btn-hot { @apply btn from-[#ff007f] to-[#ff007f] bg-gradient-to-b shadow-md shadow-coral/30; }
+/* Éclat turquoise, entre le vert et le bleu ciel */
+@utility shine-blue { background: linear-gradient(120deg, #ff007f 0%, #ff007f 100%); }
+@utility shine-gold { background: linear-gradient(120deg, #fff4f8 0%, #ffffff 45%, #f2faff 100%); }
+@utility shine-light { background: radial-gradient(70% 40% at 90% 0%, #f2faff 0%, transparent 70%), radial-gradient(80% 45% at 0% 100%, #fff4f8 0%, transparent 70%), #fffbfd; }
+@utility btn-soft { @apply btn bg-none bg-white text-ink ring-1 ring-sand hover:bg-sand; }
+@utility card { @apply rounded-2xl bg-white p-4 ring-1 ring-sand; }
+@utility field { @apply w-full rounded-xl border border-sand bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-leaf focus:ring-2 focus:ring-leaf/20; }
+@utility chip { @apply inline-block rounded-full bg-sand px-2.5 py-0.5 text-xs font-bold text-ink; }
+@utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+
+/* Nom de l'application : bleu nuit du logo et rose. */
+@utility wordmark { font-family: 'Poppins', var(--font-sans); font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
+@utility wordmark-rose { background: linear-gradient(90deg, #ff007f, #ff4da6); -webkit-background-clip: text; background-clip: text; color: transparent; }
