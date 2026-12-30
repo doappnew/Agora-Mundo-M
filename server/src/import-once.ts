@@ -26,7 +26,7 @@ export async function importCatalog(db: Db, log: (m: string) => void, source = S
   const shop = await json('/api/stores/maell-shop');
   const found = await json('/api/products?store=maell-shop&limit=48');
   const list: any[] = Array.isArray(found) ? found : found.items ?? found.products;
-  const products = [];
+  const products: any[] = [];
   for (const card of list) {
     const p = await json(`/api/products/${card.id}`);
     if (p.store_slug !== 'maell-shop') continue;
@@ -44,13 +44,13 @@ export async function importCatalog(db: Db, log: (m: string) => void, source = S
     // Ni validation, ni charte, ni portefeuille : le marchand les fait lui-même.
     const [store] = await q(`insert into stores(owner_id,slug,name,description,about,delivery_zones,logo_url,banner_url,country,city,address,contact,shipping_policy,return_policy,shipping_fee)
       values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) returning id`,
-      [owner.id, shop.slug, shop.name, shop.description, shop.about, JSON.stringify(shop.delivery_zones ?? []), urls.get(shop.logo_url) ?? null, urls.get(shop.banner_url) ?? null,
-        shop.country, shop.city, shop.address, shop.contact, shop.shipping_policy, shop.return_policy, products[0]?.shipping_fee ?? 0]);
+      [owner.id, shop.slug, shop.name, shop.description ?? '', shop.about ?? '', JSON.stringify(shop.delivery_zones ?? []), urls.get(shop.logo_url) ?? null, urls.get(shop.banner_url) ?? null,
+        shop.country ?? '', shop.city ?? '', shop.address, shop.contact ?? '', shop.shipping_policy ?? '', shop.return_policy ?? '', products[0]?.shipping_fee ?? 0]);
     for (const p of products.sort((a, b) => a.id - b.id)) {
       const [c] = await q('select id from categories where slug=$1', [p.category_slug]);
       const [row] = await q(`insert into products(store_id,category_id,title,description,brand,reference,condition,price,promo_price,attributes,delivery_terms,video_url,status)
         values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'draft') returning id`,
-        [store.id, c.id, p.title, p.description, p.brand, p.reference, p.condition, p.price, p.promo_price, JSON.stringify(p.attributes ?? {}), p.delivery_terms, p.video_url]);
+        [store.id, c.id, p.title, p.description ?? '', p.brand ?? '', p.reference ?? '', p.condition, p.price, p.promo_price, JSON.stringify(p.attributes ?? {}), p.delivery_terms ?? '', p.video_url]);
       for (const [i, url] of p.images.entries()) await q('insert into product_images(product_id,url,position) values($1,$2,$3)', [row.id, urls.get(url), i]);
       for (const v of p.variants) await q('insert into product_variants(product_id,label,stock) values($1,$2,$3)', [row.id, v.label, v.stock]);
     }
