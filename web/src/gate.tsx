@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Route, Routes, useLocation } from 'react-router-dom';
+import { Legal } from './pages/customer.tsx';
 import { Invite } from './invite.tsx';
 import { PRIVACY_VERSION, useSession } from './api.tsx';
 import { Logo, Market } from './art.tsx';
@@ -34,6 +35,8 @@ export function Gate({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   if (pathname === '/vendre') return <Invite />;
   if (me) return <>{children}</>;
+  // Les textes légaux se lisent sans connexion (adresses déclarées chez Pi).
+  if (pathname.startsWith('/legal/')) return <main className="min-h-screen px-3 py-4 text-ink"><Routes><Route path="/legal/:page" element={<Legal />} /></Routes></main>;
   if (!ready) return <div className="grid min-h-screen place-items-center shine-light"><Logo className="size-20 animate-pulse" /></div>;
   const accept = () => { try { localStorage.setItem(KEY, String(PRIVACY_VERSION)); } catch { /* accepté pour cette visite */ } setStep('connect'); };
   return (
