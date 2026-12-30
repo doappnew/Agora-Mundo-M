@@ -1,4 +1,5 @@
 import { Dispute } from '../dispute.tsx';
+import { InviteCard } from '../invite.tsx';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, useApi, useSession } from '../api.tsx';
@@ -90,7 +91,7 @@ function FavoriteList() {
 }
 export const Favorites = () => <div className="space-y-4"><h1 className="text-3xl">{t('Favoris')}</h1><Guard><FavoriteList /></Guard></div>;
 
-const NOTIFICATIONS: Record<string, string> = { order_paid: 'Votre paiement est confirmé', new_order: 'Nouvelle commande', order_status: 'Votre commande avance', subscription_paid: 'Vous êtes marchand à vie', funds_available: 'Fonds disponibles', payout: 'Reversement effectué', message: 'Nouveau message', dispute: 'Un litige a été ouvert', report_closed: 'Votre dossier est clos', store_moderated: 'Le statut de votre boutique a changé', store_pending: 'Une boutique attend votre validation', seller_alert: 'Une boutique atteint 3 litiges ou plus', buyer_report: 'Un vendeur signale un acheteur', support: 'Nouveau message à l’assistance', support_reply: 'L’assistance vous a répondu' };
+const NOTIFICATIONS: Record<string, string> = { order_paid: 'Votre paiement est confirmé', new_order: 'Nouvelle commande', order_status: 'Votre commande avance', subscription_paid: 'Vous êtes marchand à vie', funds_available: 'Fonds disponibles', payout: 'Reversement effectué', message: 'Nouveau message', dispute: 'Un litige a été ouvert', report_closed: 'Votre dossier est clos', store_approved: 'Félicitations ! Votre boutique a été créée avec succès', store_moderated: 'Le statut de votre boutique a changé', store_pending: 'Une boutique attend votre validation', seller_alert: 'Une boutique atteint 3 litiges ou plus', buyer_report: 'Un vendeur signale un acheteur', support: 'Nouveau message à l’assistance', support_reply: 'L’assistance vous a répondu' };
 const ICONS = {
   orders: 'M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h4', chat: 'M4 4h16v13H9l-5 4zM8 9h8M8 13h5', cart: 'M3 4h3l2 11h10l2-8H7M9 20h.01M18 20h.01',
   heart: 'M12 20s-8-4.500-8-10.500a4.500 4.500 0 0 1 8-2.800 4.500 4.500 0 0 1 8 2.800C20 15.500 12 20 12 20z', shop: 'M4 10v10h16V10M3 10l2-6h14l2 6zM9 20v-5h6v5',
@@ -113,6 +114,7 @@ function AccountView() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <h1 className="text-2xl">{t('Mon compte')} · @{me!.username}</h1>
+      <InviteCard />
       <nav className="-mx-4 border-y border-sand bg-white md:mx-0 md:rounded-2xl md:border">
         <Row icon="orders" label="Gérer les commandes" to="/orders" />
         <Row icon="chat" label="Messages" to="/messages" />

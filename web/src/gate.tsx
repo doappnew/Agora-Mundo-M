@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
+import { Invite } from './invite.tsx';
 import { PRIVACY_VERSION, useSession } from './api.tsx';
 import { Logo, Market } from './art.tsx';
 import { lang, setLang, t } from './i18n.ts';
@@ -29,6 +31,8 @@ export function Gate({ children }: { children: ReactNode }) {
   const { me, ready, login } = useSession();
   const [step, setStep] = useState<'welcome' | 'terms' | 'privacy' | 'connect'>(() => read() ? 'connect' : 'welcome');
   const [busy, setBusy] = useState(false);
+  const { pathname } = useLocation();
+  if (pathname === '/vendre') return <Invite />;
   if (me) return <>{children}</>;
   if (!ready) return <div className="grid min-h-screen place-items-center shine-light"><Logo className="size-20 animate-pulse" /></div>;
   const accept = () => { try { localStorage.setItem(KEY, String(PRIVACY_VERSION)); } catch { /* accepté pour cette visite */ } setStep('connect'); };

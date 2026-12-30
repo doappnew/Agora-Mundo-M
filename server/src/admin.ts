@@ -57,7 +57,7 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
       if (!s) fail(404, 'Boutique introuvable');
       if (b.verification) await q('update stores set review_note=$2 where id=$1', [id(req.params.id), b.verification === 'verified' ? null : b.note ?? null]);
       await audit(q, u.id, 'store.moderated', `store:${req.params.id}`, b);
-      await notify(q, s.owner_id, 'store_moderated', b);
+      await notify(q, s.owner_id, b.verification === 'verified' ? 'store_approved' : 'store_moderated', b);
     });
     return { ok: true };
   });

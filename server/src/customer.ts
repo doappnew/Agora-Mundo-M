@@ -31,7 +31,7 @@ export function customerRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.get('/api/me', async req => {
     const u = await g.user(req);
-    const [store] = await db.q('select slug,name,status from stores where owner_id=$1', [u.id]);
+    const [store] = await db.q('select slug,name,status,verification from stores where owner_id=$1', [u.id]);
     const [{ unread }] = await db.q('select count(*)::int unread from notifications where user_id=$1 and not read', [u.id]);
     return { username: u.username, roles: u.roles, store: store ?? null, unread, subscription: (await activeSubscription(db.q, u.id)) ?? null };
   });

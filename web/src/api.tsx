@@ -27,7 +27,7 @@ export function useApi<T = any>(path: string | null) {
   return { data: fresh.data, error: fresh.error, reload: () => setN(x => x + 1) };
 }
 
-interface Me { username: string; roles: string[]; unread: number; store: null | { slug: string; name: string }; subscription: null | { code: string; plan_name: string; ends_at: string; promotions: boolean } }
+interface Me { username: string; roles: string[]; unread: number; store: null | { slug: string; name: string; verification: string }; subscription: null | { code: string; plan_name: string; ends_at: string; promotions: boolean } }
 interface Session { me: Me | null; ready: boolean; login: () => Promise<boolean>; logout: () => void; refresh: () => Promise<void>; toast: (m: string) => void; pay: (i: Intent) => Promise<string> }
 export interface Intent { ref: number; amount: number; memo: string }
 const Ctx = createContext<Session>(null!);

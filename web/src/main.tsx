@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { SessionProvider, useApi, useSession, api } from './api.tsx';
 import { Logo } from './art.tsx';
 import { Gate } from './gate.tsx';
+import { Congrats } from './invite.tsx';
 import { Search } from './search.tsx';
 import { lang, setLang, t } from './i18n.ts';
 import { Browse, Home, Markets, Product, Stores, Store, Messages, World } from './pages/market.tsx';
@@ -101,6 +102,7 @@ function Layout() {
           </nav>
         </div>}
       </header>
+      <Congrats />
       <main className="mx-auto max-w-7xl px-3 py-3">
         <Routes>
           <Route path="/" element={<Home />} />
