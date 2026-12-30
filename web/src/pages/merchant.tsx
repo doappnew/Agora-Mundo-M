@@ -120,7 +120,8 @@ function ProductForm({ product, done }: { product: any; done: () => void }) {
         <input type="file" accept="image/*" multiple className="field mt-1" onChange={e => { const files = [...e.target.files ?? []]; run(async () => { for (const file of files.slice(0, 8 - f.images.length)) { const url = await uploadImage(file); set(x => ({ ...x, images: [...x.images, url] })); } }); e.target.value = ''; }} />
         <div className="mt-2 flex flex-wrap gap-2">{f.images.map(url => <button type="button" key={url} title={t('Retirer')} onClick={() => set({ ...f, images: f.images.filter(x => x !== url) })}><img src={url} alt="" className="size-20 rounded-xl object-cover" /></button>)}</div></div>
       <div className="space-y-2 md:col-span-2"><p className="text-xs font-bold">{t('Variantes et stock')}</p>
-        {f.variants.map((v, i) => <div key={v.id ?? `n${i}`} className="flex gap-2">{(['label', 'stock'] as const).map(k => <input key={k} className={`field ${k === 'stock' ? '!w-28' : ''}`} type={k === 'stock' ? 'number' : 'text'} min="0" aria-label={t(k === 'stock' ? 'Stock' : 'Variante')} placeholder={t('Ex. Noir, 42')} value={v[k]} onChange={e => set({ ...f, variants: f.variants.map((x, j) => j === i ? { ...x, [k]: k === 'stock' ? Number(e.target.value) : e.target.value } : x) })} />)}
+        <div className="flex gap-2 text-xs text-ink/60"><span className="flex-1">{t('Variante')}</span><span className="w-28">{t('Quantité en stock')}</span></div>
+        {f.variants.map((v, i) => <div key={v.id ?? `n${i}`} className="flex gap-2">{(['label', 'stock'] as const).map(k => <input key={k} className={`field min-w-0 ${k === 'stock' ? '!w-28' : 'flex-1'}`} type={k === 'stock' ? 'number' : 'text'} min="0" aria-label={t(k === 'stock' ? 'Stock' : 'Variante')} placeholder={t('Ex. Noir, 42')} value={v[k]} onChange={e => set({ ...f, variants: f.variants.map((x, j) => j === i ? { ...x, [k]: k === 'stock' ? Number(e.target.value) : e.target.value } : x) })} />)}
           {f.variants.length > 1 && <button type="button" onClick={() => set({ ...f, variants: f.variants.filter((_, j) => j !== i) })}>✕</button>}</div>)}
         <button type="button" className="text-sm underline" onClick={() => set({ ...f, variants: [...f.variants, { label: '', stock: 1 }] })}>+ {t('Ajouter une variante')}</button></div>
       <button className="btn-soft" disabled={busy}>{t('Enregistrer en brouillon')}</button>
@@ -137,12 +138,18 @@ function Products() {
   return (
     <div className="space-y-3">
       <button className="btn-hot" onClick={() => setEdit(null)}>+ {t('Ajouter un produit')}</button>
-      <State data={data} error={error}>{() => data!.length ? <>{data!.map(p => <div key={p.id} className="card flex flex-wrap items-center gap-3">
-        {p.images[0] && <img src={p.images[0]} alt="" className="size-14 rounded-xl object-cover" />}
-        <div className="min-w-0 flex-1"><strong className="block truncate">{p.title}</strong><span className="text-xs">{pi(p.price)} · {t('Stock')} {p.variants.reduce((s: number, v: any) => s + v.stock, 0)} · {p.views} {t('vues')} · <span className="chip">{status(p.status)}</span></span></div>
-        <button className="btn-soft !py-1.5" onClick={() => setEdit(p)}>{t('Modifier')}</button>
-        {p.status !== 'blocked' && <button className="btn-soft !py-1.5" onClick={() => set(p.id, p.status === 'published' ? 'draft' : 'published')}>{p.status === 'published' ? t('Retirer') : t('Publier')}</button>}
-        <button className="text-xs underline" onClick={() => confirm(t('Archiver ce produit ?')) && set(p.id, 'archived')}>{t('Archiver')}</button>
+      <State data={data} error={error}>{() => data!.length ? <>{data!.map(p => <div key={p.id} className="card space-y-3">
+        <div className="flex items-start gap-3">
+          {p.images[0] && <img src={p.images[0]} alt="" className="size-16 shrink-0 rounded-xl object-cover" />}
+          <div className="min-w-0 flex-1"><strong className="block break-words">{p.title}</strong>
+            <p className="text-sm font-bold text-coral">{pi(p.price)}</p>
+            <p className="text-xs">{t('Stock')} {p.variants.reduce((s: number, v: any) => s + v.stock, 0)} · {p.views} {t('vues')} · <span className="chip">{status(p.status)}</span></p></div>
+        </div>
+        <button className="btn w-full !py-2" onClick={() => setEdit(p)}>{t('Modifier le prix et le stock')}</button>
+        <div className="flex items-center justify-between gap-3">
+          {p.status !== 'blocked' ? <button className="btn-soft !py-1.5" onClick={() => set(p.id, p.status === 'published' ? 'draft' : 'published')}>{p.status === 'published' ? t('Retirer') : t('Publier')}</button> : <span />}
+          <button className="text-xs underline" onClick={() => confirm(t('Archiver ce produit ?')) && set(p.id, 'archived')}>{t('Archiver')}</button>
+        </div>
       </div>)}</> : <Empty>{t('Aucun produit. Ajoutez le premier.')}</Empty>}</State>
     </div>
   );
