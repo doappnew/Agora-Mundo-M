@@ -16,7 +16,7 @@ const env = z.object({
 });
 export type Config = z.infer<typeof env>;
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
-  const c = env.parse(source);
+  const c = env.parse({ ...source, APP_WALLET_ADDRESS: source.APP_WALLET_ADDRESS || source.APP_WALLET_ADRESS });
   // En production, seules les adresses officielles de Pi sont acceptées : aucun faux serveur de paiement.
   if (c.NODE_ENV === 'production') {
     if (c.PI_API_BASE !== 'https://api.minepi.com') throw new Error('PI_API_BASE non officiel');
