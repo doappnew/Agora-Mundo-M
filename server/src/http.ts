@@ -23,7 +23,7 @@ export const amount = z.coerce.number().positive().max(1e9).transform(n => Math.
 
 const key = (c: Config) => new TextEncoder().encode(c.SESSION_SECRET!);
 export const signSession = (c: Config, userId: number) =>
-  new SignJWT({}).setProtectedHeader({ alg: 'HS256' }).setSubject(String(userId)).setExpirationTime('12h').sign(key(c));
+  new SignJWT({}).setProtectedHeader({ alg: 'HS256' }).setSubject(String(userId)).setExpirationTime('30d').sign(key(c));
 
 export function guards({ db, config }: Ctx) {
   async function user(req: FastifyRequest): Promise<User> {

@@ -84,7 +84,7 @@ function Commissions() {
     <h3 className="text-lg">{t('Commissions par boutique et catégorie')}</h3>
     {data?.map((r, i) => <p key={i} className="card !p-3 text-sm">{r.store} · {r.category} · {t('Ventes')} {pi(r.sales)} · {pi(r.commission)}</p>)}
     <button className="btn-soft" onClick={async () => {
-      const res = await fetch('/api/admin/commissions?format=csv', { headers: { authorization: `Bearer ${sessionStorage.getItem('token')}` } });
+      const res = await fetch('/api/admin/commissions?format=csv', { headers: { authorization: `Bearer ${localStorage.getItem('token')}` } });
       const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(await res.blob()), download: 'commissions.csv' }); a.click(); URL.revokeObjectURL(a.href);
     }}>{t('Exporter en CSV')}</button>
   </div>;

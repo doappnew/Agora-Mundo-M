@@ -4,8 +4,8 @@ import { initPi, piAuthenticate, piAuthorisePayments, PiError, waitForPi } from 
 
 /** Doit correspondre à la version attendue par le serveur. */
 export const PRIVACY_VERSION = 1;
-let token = (() => { try { return sessionStorage.getItem('token'); } catch { return null; } })();
-const keep = (v: string | null) => { token = v; try { v ? sessionStorage.setItem('token', v) : sessionStorage.removeItem('token'); } catch { /* session en mémoire */ } };
+let token = (() => { try { return localStorage.getItem('token'); } catch { return null; } })();
+const keep = (v: string | null) => { token = v; try { v ? localStorage.setItem('token', v) : localStorage.removeItem('token'); } catch { /* session en mémoire */ } };
 
 export async function api<T = any>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, { method, headers: { 'x-lang': lang, ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
