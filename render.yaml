@@ -15,4 +15,5 @@ services:
       - { key: DATABASE_URL, sync: false }
       - { key: PI_API_KEY, sync: false }
       - { key: APP_WALLET_ADDRESS, sync: false }
+      - { key: APP_OUTGOING_ADDRESS, sync: false }
       - { key: PI_VALIDATION_KEY, sync: false }

@@ -1,3 +1,4 @@
+import { piAuthenticate } from '../pi.ts';
 import { Charter } from '../charter.tsx';
 import { Dispute } from '../dispute.tsx';
 import { Conversations } from '../inbox.tsx';
@@ -75,6 +76,8 @@ function StoreForm({ initial }: { initial: typeof EMPTY_STORE }) {
   return (
     <form className="card grid gap-3 md:grid-cols-2" onSubmit={async e => {
       e.preventDefault(); setSaving(true); setProblem('');
+      // Autorisation nécessaire pour que Pi accepte le reversement automatique vers ce vendeur.
+      if (window.Pi) await piAuthenticate(() => {}, ['username', 'payments', 'wallet_address']).catch(() => {});
       try {
         await api('/merchant/store', 'PUT', { ...f, slug: trimSlug(f.slug), wallet_address: String(f.wallet_address ?? '').replace(/\s/g, '').toUpperCase(), shipping_fee: Number(zones[0].fee), delivery_zones: zones.map(z => ({ ...z, fee: Number(z.fee) })), charter_version: undefined, charterAccepted: signed ? undefined : agreed });
         toast(t('Boutique enregistrée')); refresh();

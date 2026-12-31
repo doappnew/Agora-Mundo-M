@@ -9,6 +9,8 @@ const env = z.object({
   PI_API_BASE: z.string().url().default('https://api.minepi.com'),
   PI_HORIZON_URL: z.string().url().default('https://api.mainnet.minepi.com'),
   APP_WALLET_ADDRESS: z.string().default(''),
+  // Portefeuille de sortie (reversements), s'il diffère de celui qui reçoit les paiements.
+  APP_OUTGOING_ADDRESS: z.string().default(''),
   PI_VALIDATION_KEY: z.string().default(''),
   APP_WALLET_SEED: z.string().default(''),
   STRICT_HEADERS: z.string().default(''),

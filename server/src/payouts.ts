@@ -7,8 +7,8 @@ import { audit, notify } from './http.ts';
 import { flagLate } from './rules.ts';
 
 export const AUTO_CONFIRM_DAYS = { out_for_delivery: 7, shipped: 21 };
-const NETWORK = 'Pi Testnet';
 const VALIDITY = 180; // secondes
+const onMainnet = (ctx: Ctx) => ctx.config.PI_HORIZON_URL.includes('mainnet');
 
 /** Sans confirmation de l'acheteur ni litige, la livraison est considérée comme reçue. */
 export const autoConfirm = (ctx: Ctx) => ctx.db.tx(async q => {
@@ -34,13 +34,14 @@ export function describeWalletEnv(env: Record<string, string | undefined>): stri
 
 /** L'adresse publique se déduit de la clé secrète : elle peut être journalisée, la clé jamais.
  *  Si APP_WALLET_ADDRESS est vide, l'adresse déduite est utilisée. */
-export function adoptWallet(config: { APP_WALLET_SEED: string; APP_WALLET_ADDRESS: string }, log: (m: string) => void) {
+export function adoptWallet(config: { APP_WALLET_SEED: string; APP_WALLET_ADDRESS: string; APP_OUTGOING_ADDRESS?: string }, log: (m: string) => void) {
   if (!config.APP_WALLET_SEED) return;
   let address: string;
   try { address = Keypair.fromSecret(config.APP_WALLET_SEED).publicKey(); }
   catch { return log('APP_WALLET_SEED : format invalide'); }
-  config.APP_WALLET_ADDRESS ||= address;
-  log(`Adresse publique de la clé secrète : ${address}${address === config.APP_WALLET_ADDRESS ? '' : ' (différente de APP_WALLET_ADDRESS)'}`);
+  if (!config.APP_OUTGOING_ADDRESS) config.APP_WALLET_ADDRESS ||= address;
+  const declared = config.APP_OUTGOING_ADDRESS || config.APP_WALLET_ADDRESS;
+  log(`Adresse publique de la clé secrète : ${address}${address === declared ? '' : ' (différente du portefeuille de sortie déclaré)'}`);
 }
 
 /** La clé secrète n'est acceptée que si elle correspond au portefeuille déclaré. Elle n'est jamais journalisée. */
@@ -50,7 +51,7 @@ export function payoutKey(seed: string, appWallet: string): Keypair | null {
     const key = Keypair.fromSecret(seed);
     if (key.publicKey() === appWallet) return key;
   } catch { /* format invalide */ }
-  console.warn('Reversement automatique désactivé : APP_WALLET_SEED ne correspond pas à APP_WALLET_ADDRESS');
+  console.warn('Reversement automatique désactivé : APP_WALLET_SEED ne correspond pas au portefeuille de sortie déclaré');
   return null;
 }
 
@@ -109,7 +110,7 @@ async function prepare(ctx: Ctx, key: Keypair, job: any) {
   const account = await horizon(ctx, `/accounts/${key.publicKey()}`);
   const fees = await horizon(ctx, '/fee_stats');
   if (account.status !== 200 || fees.status !== 200) throw new Error('Horizon indisponible');
-  const tx = new TransactionBuilder(new Account(key.publicKey(), account.body.sequence), { fee: String(fees.body.last_ledger_base_fee), networkPassphrase: NETWORK })
+  const tx = new TransactionBuilder(new Account(key.publicKey(), account.body.sequence), { fee: String(fees.body.last_ledger_base_fee), networkPassphrase: onMainnet(ctx) ? 'Pi Network' : 'Pi Testnet' })
     .addOperation(Operation.payment({ destination: payment.to_address, asset: Asset.native(), amount: Number(job.amount).toFixed(7) }))
     .addMemo(Memo.text(payment.identifier)).setTimeout(VALIDITY).build();
   tx.sign(key);
@@ -142,8 +143,11 @@ async function settle(ctx: Ctx, job: any) {
 
 /** Avance d'un reversement. Un verrou en base empêche deux exécutions simultanées. */
 export async function runPayouts(ctx: Ctx) {
-  const key = payoutKey(ctx.config.APP_WALLET_SEED, ctx.config.APP_WALLET_ADDRESS);
-  if (!key || ctx.config.PI_HORIZON_URL.includes('mainnet')) return; // reversement automatique non activé sur ce réseau : l'administration verse
+  // Sur Mainnet, le portefeuille de sortie doit être déclaré explicitement ; sinon l'administration verse.
+  const { APP_WALLET_SEED, APP_OUTGOING_ADDRESS, APP_WALLET_ADDRESS } = ctx.config;
+  if (onMainnet(ctx) && !APP_OUTGOING_ADDRESS) return;
+  const key = payoutKey(APP_WALLET_SEED, APP_OUTGOING_ADDRESS || APP_WALLET_ADDRESS);
+  if (!key) return;
   await ctx.db.tx(async q => {
     const [{ locked }] = await q('select pg_try_advisory_xact_lock(727001) locked');
     if (!locked) return;

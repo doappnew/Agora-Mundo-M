@@ -17,7 +17,7 @@ beforeAll(async () => {
   await db.q('create schema if not exists public');
   await migrate(db);
   pi = await fakePi();
-  const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL: url, SESSION_SECRET: 'x'.repeat(40), PI_API_KEY: 'test-key', PI_API_BASE: pi.url, PI_HORIZON_URL: pi.url, APP_WALLET_ADDRESS: wallet.publicKey(), APP_WALLET_SEED: wallet.secret() });
+  const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL: url, SESSION_SECRET: 'x'.repeat(40), PI_API_KEY: 'test-key', PI_API_BASE: pi.url, PI_HORIZON_URL: pi.url, APP_WALLET_ADDRESS: Keypair.random().publicKey(), APP_OUTGOING_ADDRESS: wallet.publicKey(), APP_WALLET_SEED: wallet.secret() });
   ctx = { config, db, pi: piClient(config) };
   const [seller] = await db.q(`insert into users(pi_uid,username) values('uid-vendeur','vendeur') returning id`);
   const [buyer] = await db.q(`insert into users(pi_uid,username) values('uid-acheteur','acheteur') returning id`);
