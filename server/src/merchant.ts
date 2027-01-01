@@ -5,6 +5,7 @@ import type { Q } from './db.ts';
 import { activeSubscription, amount, audit, fail, guards, id, notify, notifyReviewers, parse, requireSubscription, type Ctx } from './http.ts';
 import { balances } from './finance.ts';
 import { releasePayment } from './payments.ts';
+import { piRate } from './rate.ts';
 
 const text = (max: number) => z.string().trim().max(max).default('');
 const media = z.string().regex(/^\/api\/media\/[0-9a-f-]{36}$/, 'Image non reconnue');
@@ -116,6 +117,11 @@ export function merchantRoutes(app: FastifyInstance, ctx: Ctx) {
         return s;
       });
     } catch (e: any) { if (e.code === '23505') fail(409, 'Cet identifiant de boutique est déjà pris'); throw e; }
+  });
+
+  app.get('/api/merchant/pi-rate', async req => {
+    await g.store(req);
+    return (await piRate(fetch, m => req.log.warn(m))) ?? fail(503, 'Cours indisponible : saisissez-le vous-même');
   });
 
   app.get('/api/merchant/products', async req => {

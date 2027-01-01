@@ -690,5 +690,14 @@
  "Rappel envoyé": "Reminder sent",
  "Copier le message pour WhatsApp": "Copy the message for WhatsApp",
  "Cette personne n’a plus de demande à envoyer": "This person has no request left to send",
- "Rappel déjà envoyé depuis moins de 24 heures": "A reminder was already sent less than 24 hours ago"
+ "Rappel déjà envoyé depuis moins de 24 heures": "A reminder was already sent less than 24 hours ago",
+  "Calculette de prix": "Price calculator",
+  "Saisissez votre prix en devise : le prix en Pi se remplit tout seul. Vos clients ne voient que le prix en Pi.": "Enter your price in your currency: the Pi price fills in automatically. Customers only see the Pi price.",
+  "Devise": "Currency",
+  "Valeur de 1 Pi": "Value of 1 Pi",
+  "Prix en devise": "Price in currency",
+  "Prix promo en devise": "Sale price in currency",
+  "Cours du marché, indicatif": "Indicative market rate",
+  "Indiquez la valeur de 1 Pi dans cette devise.": "Enter the value of 1 Pi in this currency.",
+  "Cours indisponible : saisissez-le vous-même": "Rate unavailable: enter it yourself"
 }

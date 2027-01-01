@@ -123,6 +123,30 @@ function StoreSettings() {
 }
 
 const NEW = { title: '', category_id: 0, description: '', brand: '', reference: '', condition: 'new', price: '', promo_price: '', attributes: {} as Record<string, string>, delivery_terms: '', images: [] as string[], variants: [{ label: '', stock: 1 }] as { id?: number; label: string; stock: number }[] };
+const CURRENCIES = [['xof', 'FCFA'], ['usd', 'USD ($)'], ['eur', 'EUR (€)']] as const;
+const toPi = (amount: string, rate: number) => { const v = Number(amount) / rate; return v > 0 && Number.isFinite(v) ? String(Number(v.toFixed(v >= 1 ? 2 : 4))) : ''; };
+/** Aide réservée au vendeur : les clients ne voient que des prix en Pi. */
+function PriceCalculator({ apply }: { apply: (k: 'price' | 'promo_price', value: string) => void }) {
+  const { data } = useApi<any>('/merchant/pi-rate');
+  const [cur, setCur] = useState<'xof' | 'usd' | 'eur'>('xof');
+  const [typed, setTyped] = useState<string | null>(null);
+  const [amounts, setAmounts] = useState({ price: '', promo_price: '' });
+  const market = data?.[cur] ? String(Number(Number(data[cur]).toPrecision(4))) : '';
+  const rate = typed ?? market;
+  const fill = (next: typeof amounts, r: number, only?: 'price' | 'promo_price') => (only ? [only] : ['price', 'promo_price'] as const).forEach(k => { if (next[k] && toPi(next[k], r)) apply(k, toPi(next[k], r)); });
+  return (
+    <div className="space-y-2 rounded-2xl border border-ink/15 p-3 md:col-span-2">
+      <p className="text-sm font-bold">🧮 {t('Calculette de prix')}</p>
+      <p className="text-xs text-ink/60">{t('Saisissez votre prix en devise : le prix en Pi se remplit tout seul. Vos clients ne voient que le prix en Pi.')}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="text-xs font-bold">{t('Devise')}<select className="field mt-1" value={cur} onChange={e => { setCur(e.target.value as typeof cur); setTyped(null); setAmounts({ price: '', promo_price: '' }); }}>{CURRENCIES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
+        <label className="text-xs font-bold">{t('Valeur de 1 Pi')}<input type="number" step="any" min="0" className="field mt-1" value={rate} onChange={e => { setTyped(e.target.value); fill(amounts, Number(e.target.value)); }} /></label>
+        {(['price', 'promo_price'] as const).map(k => <label key={k} className="text-xs font-bold">{t(k === 'price' ? 'Prix en devise' : 'Prix promo en devise')}<input type="number" step="any" min="0" className="field mt-1" value={amounts[k]} onChange={e => { const next = { ...amounts, [k]: e.target.value }; setAmounts(next); if (k === 'promo_price' && !e.target.value) apply(k, ''); else fill(next, Number(rate), k); }} /></label>)}
+      </div>
+      <p className="text-xs text-ink/60">{market && typed === null ? `${t('Cours du marché, indicatif')} (${data.source})` : t('Indiquez la valeur de 1 Pi dans cette devise.')}</p>
+    </div>
+  );
+}
 function ProductForm({ product, done }: { product: any; done: () => void }) {
   const [f, set] = useState<typeof NEW>(() => product ? { ...NEW, ...product, price: String(Number(product.price)), promo_price: product.promo_price ? String(Number(product.promo_price)) : '' } : NEW);
   const cats = useApi<any[]>('/categories').data ?? [];
@@ -140,6 +164,7 @@ function ProductForm({ product, done }: { product: any; done: () => void }) {
     <form className="card grid gap-3 md:grid-cols-2" onSubmit={e => { e.preventDefault(); save(false); }}>
       {input('title', 'Nom du produit')}
       <label className="text-xs font-bold">{t('Catégorie')}<select required className="field mt-1" value={f.category_id || ''} onChange={e => set({ ...f, category_id: Number(e.target.value) })}><option value="">—</option>{cats.map(c => <option key={c.id} value={c.id}>{c.parent_id ? '↳ ' : ''}{c.name_fr}</option>)}</select></label>
+      <PriceCalculator apply={(k, value) => set(x => ({ ...x, [k]: value }))} />
       {input('price', 'Prix en Pi', 'number')}{input('promo_price', 'Prix promotionnel', 'number')}{input('brand', 'Marque')}{input('reference', 'Référence')}
       <label className="text-xs font-bold">{t('État')}<select className="field mt-1" value={f.condition} onChange={e => set({ ...f, condition: e.target.value })}><option value="new">{t('Neuf')}</option><option value="used">{t('Occasion')}</option><option value="refurbished">{t('Reconditionné')}</option></select></label>
       {['Couleur', 'Taille', 'Poids', 'Dimensions'].map(k => <label key={k} className="text-xs font-bold">{t(k)}<input className="field mt-1" value={f.attributes[k] ?? ''} onChange={e => set({ ...f, attributes: { ...f.attributes, [k]: e.target.value } })} /></label>)}
