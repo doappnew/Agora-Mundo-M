@@ -15,8 +15,15 @@ describe('cours de Pi pour la calculette', () => {
     expect(calls).toBe(1);
   });
   it('se replie sur OKX, puis rend null si tout échoue', async () => {
-    const fallback = (async (url: any) => String(url).includes('okx') ? answer({ data: [{ last: '0.06' }] }) : answer({}, 429)) as typeof fetch;
-    expect(await piRate(fallback)).toMatchObject({ usd: 0.06, eur: null, xof: null, source: 'OKX' });
+    const fallback = (async (url: any) => String(url).includes('okx') ? answer({ data: [{ last: '0.06' }] })
+      : String(url).includes('er-api') ? answer({ rates: { EUR: 0.9, XOF: 590 } }) : answer({}, 429)) as typeof fetch;
+    const r = (await piRate(fallback))!;
+    expect(r.source).toBe('OKX');
+    expect(r.xof).toBeCloseTo(35.4, 6);
+    expect(r.eur).toBeCloseTo(0.054, 6);
+    clearRateCache();
+    const noFx = (async (url: any) => String(url).includes('okx') ? answer({ data: [{ last: '0.06' }] }) : answer({}, 429)) as typeof fetch;
+    expect(await piRate(noFx)).toMatchObject({ usd: 0.06, eur: null, xof: null });
     clearRateCache();
     expect(await piRate((async () => answer({}, 500)) as typeof fetch)).toBeNull();
   });

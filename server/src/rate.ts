@@ -14,6 +14,12 @@ const json = async (get: typeof fetch, url: string) => {
 };
 const make = (usd: number, eur: number | null, source: string): PiRate => ({ usd, eur, xof: eur && eur * XOF_PER_EUR, source, at: new Date().toISOString() });
 
+/** Taux du dollar, pour les sources qui ne cotent Pi qu'en dollars. Mis à jour une fois par jour par le fournisseur. */
+async function dollarRates(get: typeof fetch) {
+  const r = (await json(get, 'https://open.er-api.com/v6/latest/USD')).rates;
+  return { eur: positive(r?.EUR), xof: positive(r?.XOF) };
+}
+
 async function coingecko(get: typeof fetch) {
   const p = (await json(get, 'https://api.coingecko.com/api/v3/simple/price?ids=pi-network&vs_currencies=usd,eur'))['pi-network'];
   const usd = positive(p?.usd);
@@ -31,7 +37,15 @@ export async function piRate(get: typeof fetch = fetch, warn: (m: string) => voi
   for (const source of [coingecko, okx]) {
     try {
       const rate = await source(get);
-      cache = { rate, until: Date.now() + TTL };
+      if (!rate.eur) {
+        try {
+          const fx = await dollarRates(get);
+          rate.eur = fx.eur && rate.usd * fx.eur;
+          rate.xof = fx.xof && rate.usd * fx.xof;
+        } catch (e: any) { warn(e.message); }
+      }
+      // Un cours incomplet est redemandé vite.
+      cache = { rate, until: Date.now() + (rate.xof ? TTL : 60_000) };
       return rate;
     } catch (e: any) { warn(e.message); }
   }

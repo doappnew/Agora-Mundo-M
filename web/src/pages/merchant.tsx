@@ -144,6 +144,7 @@ function PriceCalculator({ apply }: { apply: (k: 'price' | 'promo_price', value:
         {(['price', 'promo_price'] as const).map(k => <label key={k} className="text-xs font-bold">{t(k === 'price' ? 'Prix en devise' : 'Prix promo en devise')}<input type="number" step="any" min="0" className="field mt-1" value={amounts[k]} onChange={e => { const next = { ...amounts, [k]: e.target.value }; setAmounts(next); if (k === 'promo_price' && !e.target.value) apply(k, ''); else fill(next, Number(rate), k); }} /></label>)}
       </div>
       <p className="text-xs text-ink/60">{market && typed === null ? `${t('Cours du marché, indicatif')} (${data.source})` : t('Indiquez la valeur de 1 Pi dans cette devise.')}</p>
+      {cur !== 'usd' && <p className="text-[10px] text-ink/50"><a className="underline" href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">Rates By Exchange Rate API</a></p>}
     </div>
   );
 }
