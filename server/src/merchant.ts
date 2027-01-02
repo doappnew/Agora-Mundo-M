@@ -102,7 +102,7 @@ export function merchantRoutes(app: FastifyInstance, ctx: Ctx) {
         }
         // Une boutique déjà validée reste modifiable ; toute autre demande exige le dossier complet.
         if (old?.verification !== 'verified' && !(await identityComplete(q, u.id)))
-          fail(400, 'Dossier d’identité incomplet : nom complet, pièce d’identité et les deux captures Pi sont obligatoires');
+          fail(400, 'Dossier d’identité incomplet : nom complet, pièce d’identité, photo de vous avec la pièce en main et les deux captures Pi sont obligatoires');
         const [s] = old
           ? await q(`update stores set ${cols.map((c, i) => `${c}=$${i + 2}`)} where id=$1 returning *`, [old.id, ...values])
           : await q(`insert into stores(owner_id,${cols}) values($1,${cols.map((_, i) => `$${i + 2}`)}) returning *`, [u.id, ...values]);

@@ -784,5 +784,12 @@
   "Le vendeur n’est payé qu’après la signature de l’accusé de réception. Les fonds disponibles lui sont ensuite reversés sur le portefeuille déclaré.": "The seller is paid only after the delivery receipt is signed. Available funds are then paid out to the declared wallet.",
   "Argent bloqué": "Money locked",
   "Vos clients n’ont pas encore signé l’accusé de réception de ces commandes. L’argent passe dans votre solde disponible dès qu’ils confirment avoir reçu le colis.": "Your customers have not yet signed the delivery receipt for these orders. The money moves to your available balance as soon as they confirm they received the parcel.",
-  "Voir les commandes concernées": "See these orders"
+  "Voir les commandes concernées": "See these orders",
+  "Dossier d’identité incomplet : nom complet, pièce d’identité, photo de vous avec la pièce en main et les deux captures Pi sont obligatoires": "Identity file incomplete: full name, ID, photo of you holding the ID and both Pi screenshots are required",
+  "Photo de vous avec votre pièce d’identité en main": "Photo of you holding your ID",
+  "Prenez la pièce en main, à côté de votre visage, puis faites la photo. Votre visage et la pièce doivent être bien lisibles, sans filtre ni lunettes de soleil.": "Hold the ID next to your face, then take the photo. Your face and the ID must be clearly visible, with no filter or sunglasses.",
+  "Photo avec la pièce en main": "Photo holding the ID",
+  "Vérifiez que le nom correspond à la pièce, que le visage est le même sur la photo et sur la pièce, que le pseudo est bien": "Check that the name matches the ID, that the face is the same in the photo and on the ID, that the username is",
+  "Vendeurs : avant l’ouverture de la boutique, envoyez votre nom complet, une photo de votre pièce d’identité, une photo de vous avec cette pièce en main et les deux captures Pi demandées. Un faux document entraîne le blocage du compte.": "Sellers: before your store opens, send your full name, a photo of your ID, a photo of you holding it and the two Pi screenshots requested. A false document leads to the account being blocked.",
+  "Pour vérifier les vendeurs et prévenir la fraude : le nom complet, une photo de la pièce d’identité, une photo du vendeur tenant cette pièce, et deux captures de l’application Pi Network (pseudo et état du KYC). Seule l’administration peut les consulter, et chaque consultation est enregistrée.": "To verify sellers and prevent fraud: full name, a photo of their ID, a photo of the seller holding it, and two screenshots of the Pi Network app (username and KYC status). Only the administration can view them, and every viewing is recorded."
 }

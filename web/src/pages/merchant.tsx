@@ -59,6 +59,7 @@ const EXAMPLES: Record<string, string> = {
 };
 const DOCS = [
   ['id_card', 'Photo de votre pièce d’identité', 'Carte d’identité, passeport ou permis. Le nom, la photo et la date doivent être bien lisibles.'],
+  ['selfie', 'Photo de vous avec votre pièce d’identité en main', 'Prenez la pièce en main, à côté de votre visage, puis faites la photo. Votre visage et la pièce doivent être bien lisibles, sans filtre ni lunettes de soleil.'],
   ['pi_menu', 'Capture 1 : menu de l’application Pi Network', 'Ouvrez Pi Network, touchez le menu, puis faites une capture où votre @pseudo est visible.'],
   ['pi_kyc', 'Capture 2 : vérifications du compte Pi', 'Dans le menu Pi Network : profil, puis « Vérifications du compte ». « Vérification d’identité (KYC) : Vérifié » doit être visible. Vous pouvez cacher votre e-mail.'],
 ] as const;

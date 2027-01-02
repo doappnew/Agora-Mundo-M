@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Q } from './db.ts';
 import { audit, fail, guards, id, parse, requireSubscription, type Ctx } from './http.ts';
 
-export const IDENTITY_KINDS = ['id_card', 'pi_menu', 'pi_kyc'] as const;
+export const IDENTITY_KINDS = ['id_card', 'selfie', 'pi_menu', 'pi_kyc'] as const;
 const kind = z.enum(IDENTITY_KINDS);
 
 /** Le type est déduit du contenu, jamais de ce qu'annonce le client. */

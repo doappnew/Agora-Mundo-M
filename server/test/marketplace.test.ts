@@ -29,7 +29,7 @@ async function payWithPi(who: string, intent: { ref: number; amount: number }) {
 
 async function openStore(who: string, slug: string) {
   await payWithPi(who, await ok(who, 'POST', '/api/merchant/subscribe', { acceptTerms: true }));
-  for (const kind of ['id_card', 'pi_menu', 'pi_kyc']) await ok(who, 'PUT', `/api/merchant/identity/${kind}`, { data: jpeg });
+  for (const kind of ['id_card', 'selfie', 'pi_menu', 'pi_kyc']) await ok(who, 'PUT', `/api/merchant/identity/${kind}`, { data: jpeg });
   const store = await ok(who, 'PUT', '/api/merchant/store', { full_name: `Test ${who}`, identityConsent: true, charterAccepted: true, name: `Boutique ${slug}`, slug, country: 'Bénin', city: 'Cotonou', shipping_fee: 2, wallet_address: 'G' + 'C'.repeat(55) });
   expect((await call(null, 'GET', `/api/stores/${slug}`)).status).toBe(404); // invisible tant que non validée
   await ok('admin', 'POST', `/api/admin/stores/${store.id}`, { verification: 'verified' });
@@ -296,7 +296,7 @@ describe('parcours complet', () => {
     await payWithPi('ines', await ok('ines', 'POST', '/api/merchant/subscribe', { acceptTerms: true }));
     const form = { charterAccepted: true, name: 'Boutique Ines', slug: 'chez-ines', country: 'Bénin', city: 'Cotonou', shipping_fee: 1 };
     expect((await call('ines', 'PUT', '/api/merchant/store', { ...form, full_name: 'Ines Test', identityConsent: true })).status).toBe(400);
-    for (const kind of ['id_card', 'pi_menu', 'pi_kyc']) await ok('ines', 'PUT', `/api/merchant/identity/${kind}`, { data: jpeg });
+    for (const kind of ['id_card', 'selfie', 'pi_menu', 'pi_kyc']) await ok('ines', 'PUT', `/api/merchant/identity/${kind}`, { data: jpeg });
     expect((await call('ines', 'PUT', '/api/merchant/identity/id_card', { data: Buffer.from('pas une image').toString('base64') })).status).toBe(415);
     expect((await call('ines', 'PUT', '/api/merchant/store', { ...form, full_name: 'Ines Test' })).status).toBe(400); // sans accord
     const store = await ok('ines', 'PUT', '/api/merchant/store', { ...form, full_name: 'Ines Test', identityConsent: true });
@@ -305,9 +305,9 @@ describe('parcours complet', () => {
     expect((await ok('admin', 'GET', `/api/admin/identity/${uid}/id_card`)).image).toMatch(/^data:image\/jpeg/);
     expect(await db.q(`select 1 from audit_logs where action='identity.viewed'`)).toHaveLength(1);
     expect(JSON.stringify(await ok('ines', 'GET', '/api/merchant/identity'))).not.toContain('base64');
-    await db.q('delete from identity_files where user_id=$1 and kind=$2', [uid, 'pi_kyc']);
+    await db.q('delete from identity_files where user_id=$1 and kind=$2', [uid, 'selfie']);
     expect((await call('admin', 'POST', `/api/admin/stores/${store.id}`, { verification: 'verified' })).status).toBe(409);
-    await ok('ines', 'PUT', '/api/merchant/identity/pi_kyc', { data: jpeg });
+    await ok('ines', 'PUT', '/api/merchant/identity/selfie', { data: jpeg });
     await ok('admin', 'POST', `/api/admin/stores/${store.id}`, { verification: 'verified' });
     expect((await call('ines', 'PUT', '/api/merchant/identity/id_card', { data: jpeg })).status).toBe(409); // dossier contrôlé : figé
     expect(JSON.stringify(await ok(null, 'GET', '/api/stores/chez-ines'))).not.toContain('Ines Test');

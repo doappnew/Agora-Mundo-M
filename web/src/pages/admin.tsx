@@ -37,7 +37,7 @@ function Dashboard() {
   const L: [string, string, boolean?][] = [['users', 'Utilisateurs'], ['customers', 'Clients'], ['merchants', 'Marchands'], ['active_stores', 'Boutiques actives'], ['suspended_stores', 'Boutiques suspendues'], ['pending_stores', 'Boutiques à valider'], ['new_stores', 'Nouvelles boutiques (30 j)'], ['products', 'Produits'], ['orders', 'Commandes payées'], ['volume', 'Volume des ventes', true], ['commissions', 'Commissions', true], ['subscriptions', 'Inscriptions encaissées', true], ['due_pending', 'Dû en attente', true], ['due_available', 'Dû disponible', true], ['paid_out', 'Reversements réalisés', true], ['pending_payments', 'Paiements en attente'], ['failed_payments', 'Paiements annulés'], ['review_payments', 'Paiements à examiner']];
   return <State data={data} error={error}>{() => <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{L.map(([k, l, money]) => <Stat key={k} label={l} value={money ? pi(data[k]) : data[k]} />)}</div>}</State>;
 }
-const DOCS = [['id_card', 'Pièce d’identité'], ['pi_menu', 'Menu Pi Network'], ['pi_kyc', 'KYC Pi']] as const;
+const DOCS = [['id_card', 'Pièce d’identité'], ['selfie', 'Photo avec la pièce en main'], ['pi_menu', 'Menu Pi Network'], ['pi_kyc', 'KYC Pi']] as const;
 function IdentityFile({ userId, kind, label }: { userId: number; kind: string; label: string }) {
   const [image, setImage] = useState('');
   const { run, busy } = useAction();
@@ -53,7 +53,7 @@ const StoreList = () => <List search path="/admin/stores" row={(s, act) => {
       ['Zones de livraison', s.delivery_zones.map((z: any) => `${[z.city, z.country].filter(Boolean).join(', ')} : ${z.fee} Pi`).join(' ; ')], ['Portefeuille', s.wallet_address], ['Motif du refus', s.review_note]]
       .filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="text-ink/60">{t(k)}</dt><dd className="break-all">{v}</dd></div>)}</dl>
     <div className="w-full space-y-1 rounded-lg bg-cream p-2 text-[13px]"><strong>🛡 {t('Identité')} : {s.full_name ?? '—'}</strong>
-      <p>{t('Vérifiez que le nom correspond à la pièce, que le pseudo est bien')} @{s.owner} {t('et que le KYC est « Vérifié ».')}</p>
+      <p>{t('Vérifiez que le nom correspond à la pièce, que le visage est le même sur la photo et sur la pièce, que le pseudo est bien')} @{s.owner} {t('et que le KYC est « Vérifié ».')}</p>
       {DOCS.map(([k, label]) => s.identity.includes(k) ? <IdentityFile key={k} userId={s.owner_id} kind={k} label={label} /> : <p key={k} className="text-coral">✗ {t(label)} : {t('manquant')}</p>)}</div>
     <p className="w-full rounded-lg bg-cream p-2 text-[13px]">{t('Suivi')} : {s.delivered} {t('livrées')} · {s.disputes} {t('litiges')} · {s.late} {t('retards')} · {s.refunds} {t('remboursées')} · ★ {s.rating ?? '—'}<br />{s.charter_accepted_at ? `✓ ${t('Charte acceptée le')} ${date(s.charter_accepted_at)}` : t('Charte non acceptée')}</p>
     {s.disputes >= 3 && <p className="w-full font-bold text-coral">⚠ {t('À examiner : 3 litiges ou plus')}</p>}
