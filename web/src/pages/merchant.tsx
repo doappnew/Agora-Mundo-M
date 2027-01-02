@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes, useNavigate } from 'react-router-dom';
 import { api, useApi, useSession } from '../api.tsx';
 import { Market } from '../art.tsx';
-import { date, pi, status, t } from '../i18n.ts';
+import { date, lang, pi, status, t } from '../i18n.ts';
 import { Empty, Guard, State, uploadImage, useAction } from '../ui.tsx';
 
 export function Become() {
@@ -158,7 +158,7 @@ function ProductForm({ product, done }: { product: any; done: () => void }) {
       const saved = await api(product ? `/merchant/products/${product.id}` : '/merchant/products', product ? 'PUT' : 'POST', body);
       if (publish) await api(`/merchant/products/${saved.id}/status`, 'POST', { status: 'published' });
     }, publish ? t('Produit publié') : t('Brouillon enregistré'));
-    if (ok) done();
+    if (ok) { dispatchEvent(new Event('product-saved')); done(); }
   };
   const input = (k: 'title' | 'brand' | 'reference' | 'price' | 'promo_price', label: string, type = 'text') => <label className="block text-xs font-bold">{t(label)}<input type={type} step="any" min="0" className="field mt-1" value={f[k]} onChange={e => set({ ...f, [k]: e.target.value })} /></label>;
   return (
@@ -282,6 +282,24 @@ function Review() {
   return <p className="rounded-xl bg-gold/20 p-3 text-sm font-bold">{data.review_note ? `${t('Boutique refusée')} : ${data.review_note}. ${t('Corrigez puis enregistrez à nouveau.')}` : t('Votre boutique attend la validation de l’administrateur. Elle sera visible ensuite.')}</p>;
 }
 
+const dollars = (n: number) => `${Number(Number(n).toPrecision(3)).toLocaleString(lang, { maximumFractionDigits: 6 })} $`;
+function RateAlert() {
+  const { data, reload } = useApi<any>('/merchant/rate-alert');
+  useEffect(() => { addEventListener('product-saved', reload); return () => removeEventListener('product-saved', reload); }, []);
+  const [closed, setClosed] = useState(() => { try { return localStorage.getItem('rate-alert'); } catch { return null; } });
+  const a = data?.alert;
+  if (!a || closed === a.at) return null;
+  const up = a.to > a.from;
+  const close = () => { setClosed(a.at); try { localStorage.setItem('rate-alert', a.at); } catch { /* stockage indisponible */ } };
+  return (
+    <div role="status" className="card space-y-2 border-2 border-promo">
+      <p className="font-bold">{up ? '📈' : '📉'} {t(up ? 'Le cours de Pi a monté' : 'Le cours de Pi a baissé')} : {dollars(a.from)} → {dollars(a.to)} ({up ? '+' : '−'}{Math.round(Math.abs(a.to / a.from - 1) * 100)} %)</p>
+      <p className="text-sm">{t(up ? 'Vos articles reviennent plus cher à vos clients. Vous pouvez baisser vos prix en Pi.' : 'Vos ventes vous rapportent moins. Vous pouvez augmenter vos prix en Pi.')}</p>
+      <p className="text-xs text-ink/60">{t('Produits à revoir')} : {a.products}</p>
+      <div className="flex flex-wrap gap-2"><Link className="btn-hot" to="/merchant/products" onClick={() => scrollTo(0, 0)}>{t('Mettre à jour mes prix')}</Link><button className="btn-soft" onClick={close}>{t('Garder mes prix')}</button></div>
+    </div>
+  );
+}
 function Space() {
   const { me } = useSession();
   if (!me!.store && !me!.subscription) return <Become />;
@@ -291,7 +309,7 @@ function Space() {
       {!me!.subscription && <p className="card bg-coral/10 text-sm">{t('Accès marchand suspendu : votre boutique est masquée du marché. Vos données et vos commandes restent accessibles.')}</p>}
       {me!.subscription && <p className="chip bg-leaf !text-white">✓ {t('Marchand à vie')}</p>}
       <nav className="flex gap-2 overflow-x-auto">{tabs.map(([to, l]) => <NavLink key={to} end to={`/merchant/${to}`} className={({ isActive }) => `${isActive ? 'btn' : 'btn-soft'} shrink-0 !py-1.5`}>{t(l)}</NavLink>)}</nav>
-      {!me!.store ? <StoreSettings /> : <><Review />
+      {!me!.store ? <StoreSettings /> : <><Review /><RateAlert />
       <Routes><Route index element={<Overview />} /><Route path="products" element={<Products />} /><Route path="orders" element={<Orders />} /><Route path="finance" element={<Finance />} /><Route path="inbox" element={<Inbox />} /><Route path="store" element={<StoreSettings />} /></Routes></>}
     </div>
   );

@@ -1,4 +1,5 @@
 import { flagLate } from '../src/rules.ts';
+import { checkRate } from '../src/rate-alert.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.ts';
 import { connect, migrate, type Db } from '../src/db.ts';
@@ -227,6 +228,22 @@ describe('parcours complet', () => {
     const en = await app.inject({ method: 'GET', url: `/api/products/${p.id}`, headers: { 'x-lang': 'en' } });
     expect(en.json().title).toBe('Star Phone');
     expect((await ok(null, 'GET', `/api/products/${p.id}`)).title).toBe(p.title);
+  });
+
+  it('prévient les vendeurs quand le cours de Pi bouge de 10 % ou plus', async () => {
+    const received = async (who: string) => (await db.q(`select n.data from notifications n join users u on u.id=n.user_id where u.username=$1 and n.kind='pi_rate' order by n.id`, [who])).map((n: any) => n.data);
+    expect(await checkRate(db, 0.06)).toBeNull(); // premier cours : simple point de départ
+    expect(await checkRate(db, 0.064)).toBeNull(); // +6,7 %
+    expect((await ok('awa', 'GET', '/api/merchant/rate-alert')).alert).toBeNull();
+    expect(await checkRate(db, 0.07)).toMatchObject({ from: 0.06, to: 0.07 });
+    expect(await checkRate(db, 0.071)).toBeNull(); // pas de répétition
+    expect(await received('awa')).toEqual([{ from: 0.06, to: 0.07 }]);
+    expect(await received('client')).toEqual([]);
+    expect((await ok('awa', 'GET', '/api/merchant/rate-alert')).alert).toMatchObject({ from: 0.06, to: 0.07, products: 1 });
+    await db.q('update products set updated_at=now() where id=$1', [product]);
+    expect((await ok('awa', 'GET', '/api/merchant/rate-alert')).alert).toBeNull(); // prix revus
+    expect(await checkRate(db, 0.063)).toMatchObject({ from: 0.07, to: 0.063 }); // baisse de 10 % pile
+    expect((await call('client', 'GET', '/api/merchant/rate-alert')).status).not.toBe(200);
   });
 
   it('masque la boutique si l’accès marchand prend fin, sans bloquer les commandes', async () => {

@@ -124,6 +124,15 @@ export function merchantRoutes(app: FastifyInstance, ctx: Ctx) {
     return (await piRate(fetch, m => req.log.warn(m))) ?? fail(503, 'Cours indisponible : saisissez-le vous-même');
   });
 
+  // Dernier mouvement important du cours, tant que des produits publiés n'ont pas été revus depuis.
+  app.get('/api/merchant/rate-alert', async req => {
+    const { store } = await g.store(req);
+    const [row] = await db.q(`select s.value->>'from' "from", s.value->>'to' "to", s.value->>'at' "at",
+      (select count(*)::int from products p where p.store_id=$1 and p.status='published' and p.updated_at < (s.value->>'at')::timestamptz) products
+      from platform_settings s where s.key='pi_rate_alert'`, [store.id]);
+    return { alert: row?.products ? { from: Number(row.from), to: Number(row.to), at: row.at, products: row.products } : null };
+  });
+
   app.get('/api/merchant/products', async req => {
     const { store } = await g.store(req);
     return db.q(`select p.*, (select coalesce(json_agg(url order by position),'[]') from product_images i where i.product_id=p.id) images,

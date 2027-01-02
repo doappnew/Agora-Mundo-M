@@ -4,6 +4,7 @@ import { buildApp } from './app.ts';
 import { ensureSessionSecret } from './session-secret.ts';
 import { adoptWallet, describeWalletEnv, startJobs } from './payouts.ts';
 import { piClient } from './pi.ts';
+import { startRateWatch } from './rate-alert.ts';
 
 const config = loadConfig();
 const db = connect(config.DATABASE_URL);
@@ -15,3 +16,4 @@ adoptWallet(config, m => app.log.warn(m));
 await app.listen({ port: config.PORT, host: '0.0.0.0' });
 // Seul le message est journalisé : jamais de clé ni de jeton.
 startJobs({ config, db, pi: piClient(config) }, e => app.log.warn(`tâche de fond : ${(e as Error).message}`));
+startRateWatch(db, m => app.log.warn(`cours de Pi : ${m}`));

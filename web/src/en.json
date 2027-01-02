@@ -699,5 +699,13 @@
   "Prix promo en devise": "Sale price in currency",
   "Cours du marché, indicatif": "Indicative market rate",
   "Indiquez la valeur de 1 Pi dans cette devise.": "Enter the value of 1 Pi in this currency.",
-  "Cours indisponible : saisissez-le vous-même": "Rate unavailable: enter it yourself"
+  "Cours indisponible : saisissez-le vous-même": "Rate unavailable: enter it yourself",
+  "Le cours de Pi a monté": "The Pi price has gone up",
+  "Le cours de Pi a baissé": "The Pi price has gone down",
+  "Vos articles reviennent plus cher à vos clients. Vous pouvez baisser vos prix en Pi.": "Your items now cost your customers more. You can lower your Pi prices.",
+  "Vos ventes vous rapportent moins. Vous pouvez augmenter vos prix en Pi.": "Your sales now earn you less. You can raise your Pi prices.",
+  "Produits à revoir": "Products to review",
+  "Mettre à jour mes prix": "Update my prices",
+  "Garder mes prix": "Keep my prices",
+  "Le cours de Pi a beaucoup bougé : vérifiez les prix de vos produits (Ma boutique)": "The Pi price has moved a lot: check your product prices (My store)"
 }
