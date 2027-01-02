@@ -781,5 +781,8 @@
   "Le délai n’est pas encore passé, ou le client a déjà signé": "The deadline has not passed yet, or the customer has already signed",
   "Accusé de réception non signé par le client": "Delivery receipt not signed by the customer",
   "Réceptionnez vos colis et signez l’accusé de réception dès que vous avez vérifié le colis.": "Collect your parcels and sign the delivery receipt as soon as you have checked the parcel.",
-  "Le vendeur n’est payé qu’après la signature de l’accusé de réception. Les fonds disponibles lui sont ensuite reversés sur le portefeuille déclaré.": "The seller is paid only after the delivery receipt is signed. Available funds are then paid out to the declared wallet."
+  "Le vendeur n’est payé qu’après la signature de l’accusé de réception. Les fonds disponibles lui sont ensuite reversés sur le portefeuille déclaré.": "The seller is paid only after the delivery receipt is signed. Available funds are then paid out to the declared wallet.",
+  "Argent bloqué": "Money locked",
+  "Vos clients n’ont pas encore signé l’accusé de réception de ces commandes. L’argent passe dans votre solde disponible dès qu’ils confirment avoir reçu le colis.": "Your customers have not yet signed the delivery receipt for these orders. The money moves to your available balance as soon as they confirm they received the parcel.",
+  "Voir les commandes concernées": "See these orders"
 }

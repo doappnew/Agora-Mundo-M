@@ -283,6 +283,12 @@ function Orders() {
 }
 
 export const Stat = ({ label, value }: { label: string; value: string | number }) => <div className="card"><p className="text-xs text-ink/60">{t(label)}</p><p className="text-xl font-bold">{value}</p></div>;
+function Locked({ pending }: { pending: number | string }) {
+  if (!(Number(pending) > 0)) return null;
+  return <div role="status" className="card space-y-1 border-2 border-gold text-sm"><p className="font-bold">🔒 {t('Argent bloqué')} : {pi(pending)}</p>
+    <p>{t('Vos clients n’ont pas encore signé l’accusé de réception de ces commandes. L’argent passe dans votre solde disponible dès qu’ils confirment avoir reçu le colis.')}</p>
+    <Link className="font-bold underline" to="/merchant/orders">{t('Voir les commandes concernées')}</Link></div>;
+}
 function Overview() {
   const [by, setBy] = useState('day');
   const { data, error } = useApi<any>(`/merchant/stats?by=${by}`);
@@ -291,6 +297,7 @@ function Overview() {
     const c = data.counts, max = Math.max(1, ...data.series.map((s: any) => Number(s.revenue)));
     return <div className="space-y-4">
       {fin && <div className="grid grid-cols-2 gap-3 md:grid-cols-4"><Stat label="Revenus bruts" value={pi(fin.balance.gross)} /><Stat label="Commissions" value={pi(fin.balance.commissions)} /><Stat label="En attente de règlement" value={pi(fin.balance.pending)} /><Stat label="Solde disponible" value={pi(fin.balance.available)} /></div>}
+      {fin && <Locked pending={fin.balance.pending} />}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{[['Commandes', c.orders], ['En attente', c.waiting], ['En préparation', c.preparing], ['Expédiées', c.shipped], ['Livrées', c.delivered], ['Produits disponibles', c.available], ['Produits épuisés', c.out_of_stock]].map(([l, v]) => <Stat key={l} label={l} value={v} />)}</div>
       <div className="card"><div className="mb-3 flex flex-wrap justify-between gap-2"><h3 className="text-lg">{t('Ventes')}</h3><div className="flex gap-1">{[['day', 'Jour'], ['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année']].map(([v, l]) => <button key={v} className={`chip ${by === v ? 'bg-ink text-cream' : ''}`} onClick={() => setBy(v)}>{t(l)}</button>)}</div></div>
         {data.series.length ? <div className="flex h-40 items-end gap-1">{data.series.map((s: any) => <div key={s.period} className="flex-1 rounded-t bg-leaf" style={{ height: `${(Number(s.revenue) / max) * 100}%` }} title={`${date(s.period)} : ${pi(s.revenue)}`} />)}</div> : <p className="text-sm text-ink/60">{t('Aucune vente pour le moment.')}</p>}</div>
@@ -303,6 +310,7 @@ const KINDS: Record<string, string> = { sale: 'Vente', commission: 'Commission',
 function Finance() {
   const { data, error } = useApi<any>('/merchant/finance');
   return <State data={data} error={error}>{() => <div className="space-y-3">
+    <Locked pending={data.balance.pending} />
     <div className="card text-sm"><h3 className="text-lg">{t('Reversements reçus')}</h3>{data.payouts.map((p: any) => <p key={p.txid} className="break-all">{date(p.created_at)} · {pi(p.amount)} · {p.txid}</p>)}{!data.payouts.length && <p className="text-ink/60">{t('Aucun reversement.')}</p>}</div>
     <div className="card overflow-x-auto"><h3 className="text-lg">{t('Registre')}</h3><table className="w-full text-sm"><tbody>{data.entries.map((e: any, i: number) => <tr key={i} className="border-t border-sand"><td>{date(e.created_at)}</td><td>{t(KINDS[e.kind] ?? e.kind)}</td><td>{t(e.account === 'merchant_pending' ? 'En attente' : 'Disponible')}</td><td className="text-right">{pi(e.amount)}</td></tr>)}</tbody></table></div></div>}</State>;
 }
