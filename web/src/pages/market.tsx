@@ -1,3 +1,4 @@
+import { LEVEL_NAMES } from './merchant.tsx';
 import { Conversations } from '../inbox.tsx';
 import { favorites, remember } from '../favorites.ts';
 import { useState, type ReactNode, useEffect } from 'react';
@@ -248,7 +249,7 @@ export function Store() {
       <div className="space-y-4">
         <div className="flex items-center gap-3">
           {s.logo_url ? <img src={s.logo_url} alt="" className="size-14 rounded-2xl object-cover" /> : <span className="grid size-14 place-items-center rounded-2xl bg-ink font-display text-2xl text-cream">{s.name[0]}</span>}
-          <div className="min-w-0 flex-1"><h1 className="truncate text-2xl">{s.name}</h1><p className="text-xs text-ink/60">{t(s.city)}, {t(s.country)}{s.rating && ` · ★ ${Number(s.rating).toFixed(1)}`}</p><Verified v={s.verification} /></div>
+          <div className="min-w-0 flex-1"><h1 className="truncate text-2xl">{s.name}</h1><p className="text-xs text-ink/60">{t(s.city)}, {t(s.country)}{s.rating && ` · ★ ${Number(s.rating).toFixed(1)} (${s.ratings})`}</p><p className="text-xs font-bold">{LEVEL_NAMES[s.level as keyof typeof LEVEL_NAMES][0]} {t(LEVEL_NAMES[s.level as keyof typeof LEVEL_NAMES][1])}{s.clients > 0 && ` · ${s.clients} ${t('client(s) livré(s)')}`}</p><Verified v={s.verification} /></div>
           {me?.store?.slug !== s.slug && <Link className="btn-soft !px-3 !py-2" to={`/chat/${s.slug}`}>💬 {t('Discuter')}</Link>}
         </div>
         {chosen && chosen.store_slug === slug && <Link to={`/product/${chosen.id}`} className="block overflow-hidden rounded-xl ring-2 ring-gold">

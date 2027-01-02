@@ -7,6 +7,7 @@ import { balances } from './finance.ts';
 import { releasePayment } from './payments.ts';
 import { piRate } from './rate.ts';
 import { identityComplete, imageMime, saveName } from './identity.ts';
+import { LEVELS, sellerLevel } from './levels.ts';
 import { CURRENCIES, piPrices, releaseHeld } from './auto-price.ts';
 
 const text = (max: number) => z.string().trim().max(max).default('');
@@ -19,7 +20,7 @@ const storeBody = z.object({
   wallet_address: z.union([z.string().regex(/^G[A-Z2-7]{55}$/, 'Adresse publique Pi invalide (commence par G)'), z.literal('')]).default(''),
   logo_url: media.nullish(), banner_url: media.nullish(),
   charterAccepted: z.literal(true).optional(),
-  full_name: z.string().trim().max(120).optional(), identityConsent: z.literal(true).optional(),
+  full_name: z.string().trim().max(120).optional(), pi_username: z.string().trim().transform(v => v.replace(/^@+/, '')).pipe(z.string().max(60)).optional(), identityConsent: z.literal(true).optional(),
   delivery_zones: z.array(z.object({ country: z.string().trim().min(2).max(60), city: text(80), fee: z.coerce.number().min(0).max(1e6), delay: text(60) })).max(40).optional(),
 });
 const productBody = z.object({
@@ -95,14 +96,15 @@ export function merchantRoutes(app: FastifyInstance, ctx: Ctx) {
     try {
       return await db.tx(async q => {
         const [old] = await q('select * from stores where owner_id=$1 for update', [u.id]);
-        if (b.full_name) {
-          if (!/\S+\s+\S+/.test(b.full_name)) fail(400, 'Écrivez votre nom complet : prénom et nom');
-          if (!b.identityConsent && !(await q('select 1 from seller_identity where user_id=$1', [u.id])).length) fail(400, 'Acceptez la conservation de votre dossier d’identité');
-          await saveName(q, u.id, b.full_name);
+        if (b.full_name || b.pi_username) {
+          if (!b.full_name || !b.pi_username) fail(400, 'Indiquez votre nom complet et votre nom d’utilisateur Pi');
+          if (!/\S+\s+\S+/.test(b.full_name!)) fail(400, 'Écrivez votre nom complet : prénom et nom');
+          if (!b.identityConsent && !(await q('select 1 from seller_identity where user_id=$1', [u.id])).length) fail(400, 'Acceptez la conservation de votre dossier de vérification');
+          await saveName(q, u.id, b.full_name!, b.pi_username!);
         }
         // Une boutique déjà validée reste modifiable ; toute autre demande exige le dossier complet.
         if (old?.verification !== 'verified' && !(await identityComplete(q, u.id)))
-          fail(400, 'Dossier d’identité incomplet : nom complet, pièce d’identité, photo de vous avec la pièce en main et les deux captures Pi sont obligatoires');
+          fail(400, 'Dossier incomplet : nom complet, nom d’utilisateur Pi et les deux captures Pi sont obligatoires');
         const [s] = old
           ? await q(`update stores set ${cols.map((c, i) => `${c}=$${i + 2}`)} where id=$1 returning *`, [old.id, ...values])
           : await q(`insert into stores(owner_id,${cols}) values($1,${cols.map((_, i) => `$${i + 2}`)}) returning *`, [u.id, ...values]);
@@ -133,6 +135,8 @@ export function merchantRoutes(app: FastifyInstance, ctx: Ctx) {
     await g.store(req);
     return (await piRate(fetch, m => req.log.warn(m))) ?? fail(503, 'Cours indisponible : saisissez-le vous-même');
   });
+
+  app.get('/api/merchant/level', async req => ({ ...await sellerLevel(db.q, (await g.store(req)).store.id), steps: LEVELS }));
 
   // Dernier mouvement important du cours, tant que des produits publiés n'ont pas été revus depuis.
   app.get('/api/merchant/rate-alert', async req => {

@@ -64,7 +64,7 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     const { q = '' } = parse(z.object({ q: z.string().max(60).optional() }), req.query);
     // Tout le formulaire d'inscription est renvoyé ; les boutiques à examiner viennent en premier.
     return db.q(`select s.id,s.slug,s.name,s.country,s.city,s.address,s.contact,s.description,s.about,s.logo_url,s.wallet_address,
-      s.shipping_fee,s.delivery_zones,s.status,s.verification,s.review_note,u.username owner,s.owner_id,(select full_name from seller_identity where user_id=s.owner_id) full_name,
+      s.shipping_fee,s.delivery_zones,s.status,s.verification,s.review_note,u.username owner,s.owner_id,(select full_name from seller_identity where user_id=s.owner_id) full_name,(select pi_username from seller_identity where user_id=s.owner_id) pi_username,
       (select coalesce(json_agg(kind),'[]') from identity_files where user_id=s.owner_id) identity,
       (select count(*)::int from products where store_id=s.id and status='published') products,
       s.charter_accepted_at,
@@ -81,7 +81,7 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     const b = parse(z.object({ status: z.enum(['active', 'suspended']).optional(), verification: z.enum(['verified', 'unverified']).optional(), note: z.string().trim().min(3).max(300).optional() }), req.body);
     await db.tx(async q => {
       const [owner] = await q('select owner_id from stores where id=$1', [id(req.params.id)]);
-      if (b.verification === 'verified' && owner && !(await identityComplete(q, owner.owner_id))) fail(409, 'Dossier d’identité incomplet : demandez au vendeur de l’envoyer avant de valider');
+      if (b.verification === 'verified' && owner && !(await identityComplete(q, owner.owner_id))) fail(409, 'Dossier incomplet : demandez au vendeur de l’envoyer avant de valider');
       const [s] = await q('update stores set status=coalesce($2,status), verification=coalesce($3,verification) where id=$1 returning owner_id', [id(req.params.id), b.status ?? null, b.verification ?? null]);
       if (!s) fail(404, 'Boutique introuvable');
       if (b.verification) await q('update stores set review_note=$2 where id=$1', [id(req.params.id), b.verification === 'verified' ? null : b.note ?? null]);
@@ -274,7 +274,17 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     await db.tx(async q => {
       const [locked] = await q(`select id from reports where id=$1 and status='open' for update`, [rid]);
       if (!locked) fail(409, 'Dossier déjà clos');
-      if (b.outcome === 'delivered') await releaseFunds(q, { id: r.sub_order_id, store_id: r.store_id });
+      if (money) {
+        // Relu sous verrou : la commande a pu changer depuis l'affichage du dossier.
+        const [s] = await q('select so.status,so.tracking,so.shipping_proof,st.owner_id from sub_orders so join stores st on st.id=so.store_id where so.id=$1 for update of so', [r.sub_order_id]);
+        if (r.kind !== 'dispute' || s?.status !== 'disputed') fail(409, 'Cette commande n’est plus en litige');
+        if (b.outcome === 'delivered') {
+          if (!s.tracking && !s.shipping_proof) fail(409, 'Commande jamais expédiée : seul le remboursement est possible');
+          if (Number(s.owner_id) === Number(u.id) && !u.roles.includes('super_admin')) fail(403, 'Vous ne pouvez pas décider pour votre propre boutique');
+          await q('update sub_orders set released_by=$2 where id=$1', [r.sub_order_id, u.id]);
+          await releaseFunds(q, { id: r.sub_order_id, store_id: r.store_id });
+        }
+      }
       if (b.outcome === 'refunded') {
         if ((await q('select 1 from payouts where txid=$1', [txid])).length) fail(409, 'Transaction déjà utilisée');
         await q(`update sub_orders set status='refunded', refund_txid=$2 where id=$1`, [r.sub_order_id, txid]);

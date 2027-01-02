@@ -128,7 +128,7 @@ export function customerRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.get('/api/orders', async req => db.q(`select o.id,o.total,o.status,o.created_at,
     (select json_agg(json_build_object('id',so.id,'store',s.name,'storeSlug',s.slug,'status',so.status,'tracking',so.tracking,'proof',so.shipping_proof,'signedAt',so.receipt_signed_at,
-       'items',(select json_agg(json_build_object('productId',i.product_id,'title',i.title,'label',i.variant_label,'quantity',i.quantity,'price',i.unit_price)) from order_items i where i.sub_order_id=so.id)) order by so.id)
+       'items',(select json_agg(json_build_object('productId',i.product_id,'title',i.title,'label',i.variant_label,'quantity',i.quantity,'price',i.unit_price,'rating',(select r.rating from reviews r where r.product_id=i.product_id and r.user_id=o.buyer_id))) from order_items i where i.sub_order_id=so.id)) order by so.id)
      from sub_orders so join stores s on s.id=so.store_id where so.order_id=o.id) parts
     from orders o where o.buyer_id=$1 and o.status<>'cancelled' order by o.id desc limit 100`, [(await g.user(req)).id]));
 

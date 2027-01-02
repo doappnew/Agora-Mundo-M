@@ -29,8 +29,8 @@ async function payWithPi(who: string, intent: { ref: number; amount: number }) {
 
 async function openStore(who: string, slug: string) {
   await payWithPi(who, await ok(who, 'POST', '/api/merchant/subscribe', { acceptTerms: true }));
-  for (const kind of ['id_card', 'selfie', 'pi_menu', 'pi_kyc']) await ok(who, 'PUT', `/api/merchant/identity/${kind}`, { data: jpeg });
-  const store = await ok(who, 'PUT', '/api/merchant/store', { full_name: `Test ${who}`, identityConsent: true, charterAccepted: true, name: `Boutique ${slug}`, slug, country: 'Bénin', city: 'Cotonou', shipping_fee: 2, wallet_address: 'G' + 'C'.repeat(55) });
+  for (const kind of ['pi_menu', 'pi_kyc']) await ok(who, 'PUT', `/api/merchant/identity/${kind}`, { data: jpeg });
+  const store = await ok(who, 'PUT', '/api/merchant/store', { full_name: `Test ${who}`, pi_username: `@${who}`, identityConsent: true, charterAccepted: true, name: `Boutique ${slug}`, slug, country: 'Bénin', city: 'Cotonou', shipping_fee: 2, wallet_address: 'G' + 'C'.repeat(55) });
   expect((await call(null, 'GET', `/api/stores/${slug}`)).status).toBe(404); // invisible tant que non validée
   await ok('admin', 'POST', `/api/admin/stores/${store.id}`, { verification: 'verified' });
   return { ...store, verification: 'verified' };
@@ -295,22 +295,66 @@ describe('parcours complet', () => {
     tokens.ines = (await ok(null, 'POST', '/api/auth/pi', { accessToken: 'test-token-ines', privacyVersion: 2 })).token;
     await payWithPi('ines', await ok('ines', 'POST', '/api/merchant/subscribe', { acceptTerms: true }));
     const form = { charterAccepted: true, name: 'Boutique Ines', slug: 'chez-ines', country: 'Bénin', city: 'Cotonou', shipping_fee: 1 };
-    expect((await call('ines', 'PUT', '/api/merchant/store', { ...form, full_name: 'Ines Test', identityConsent: true })).status).toBe(400);
-    for (const kind of ['id_card', 'selfie', 'pi_menu', 'pi_kyc']) await ok('ines', 'PUT', `/api/merchant/identity/${kind}`, { data: jpeg });
-    expect((await call('ines', 'PUT', '/api/merchant/identity/id_card', { data: Buffer.from('pas une image').toString('base64') })).status).toBe(415);
-    expect((await call('ines', 'PUT', '/api/merchant/store', { ...form, full_name: 'Ines Test' })).status).toBe(400); // sans accord
-    const store = await ok('ines', 'PUT', '/api/merchant/store', { ...form, full_name: 'Ines Test', identityConsent: true });
+    expect((await call('ines', 'PUT', '/api/merchant/store', { ...form, full_name: 'Ines Test', pi_username: 'ines', identityConsent: true })).status).toBe(400);
+    for (const kind of ['pi_menu', 'pi_kyc']) await ok('ines', 'PUT', `/api/merchant/identity/${kind}`, { data: jpeg });
+    expect((await call('ines', 'PUT', '/api/merchant/identity/pi_menu', { data: Buffer.from('pas une image').toString('base64') })).status).toBe(415);
+    expect((await call('ines', 'PUT', '/api/merchant/store', { ...form, full_name: 'Ines Test', pi_username: 'ines' })).status).toBe(400); // sans accord
+    const store = await ok('ines', 'PUT', '/api/merchant/store', { ...form, full_name: 'Ines Test', pi_username: 'ines', identityConsent: true });
     const uid = store.owner_id;
-    for (const who of ['ines', 'client', 'awa', null]) expect([401, 403]).toContain((await call(who, 'GET', `/api/admin/identity/${uid}/id_card`)).status);
-    expect((await ok('admin', 'GET', `/api/admin/identity/${uid}/id_card`)).image).toMatch(/^data:image\/jpeg/);
+    for (const who of ['ines', 'client', 'awa', null]) expect([401, 403]).toContain((await call(who, 'GET', `/api/admin/identity/${uid}/pi_menu`)).status);
+    expect((await ok('admin', 'GET', `/api/admin/identity/${uid}/pi_menu`)).image).toMatch(/^data:image\/jpeg/);
     expect(await db.q(`select 1 from audit_logs where action='identity.viewed'`)).toHaveLength(1);
     expect(JSON.stringify(await ok('ines', 'GET', '/api/merchant/identity'))).not.toContain('base64');
-    await db.q('delete from identity_files where user_id=$1 and kind=$2', [uid, 'selfie']);
+    await db.q('delete from identity_files where user_id=$1 and kind=$2', [uid, 'pi_kyc']);
     expect((await call('admin', 'POST', `/api/admin/stores/${store.id}`, { verification: 'verified' })).status).toBe(409);
-    await ok('ines', 'PUT', '/api/merchant/identity/selfie', { data: jpeg });
+    await ok('ines', 'PUT', '/api/merchant/identity/pi_kyc', { data: jpeg });
     await ok('admin', 'POST', `/api/admin/stores/${store.id}`, { verification: 'verified' });
-    expect((await call('ines', 'PUT', '/api/merchant/identity/id_card', { data: jpeg })).status).toBe(409); // dossier contrôlé : figé
+    expect((await call('ines', 'PUT', '/api/merchant/identity/pi_menu', { data: jpeg })).status).toBe(409); // dossier contrôlé : figé
     expect(JSON.stringify(await ok(null, 'GET', '/api/stores/chez-ines'))).not.toContain('Ines Test');
+  });
+
+  it('fait refuser par la base tout crédit sans accusé signé', async () => {
+    const [s] = await db.q(`select id,store_id from sub_orders where receipt_signed_at is null and released_by is null and status not in ('cancelled') limit 1`);
+    const credit = (kind: string) => db.q(`insert into ledger_entries(account,store_id,kind,amount,sub_order_id) values('merchant_available',$1,$2,5,$3)`, [s.store_id, kind, s.id]);
+    await expect(credit('release')).rejects.toThrow(/accuse/);
+    await expect(credit('adjustment')).rejects.toThrow(/interdit/);
+    const [done] = await db.q('select id from sub_orders where receipt_signed_at is not null limit 1');
+    await expect(db.q('update sub_orders set receipt_signed_at=null where id=$1', [done.id])).rejects.toThrow(/non modifiable/);
+    await expect(db.q('update sub_orders set receipt_signed_at=now() where id=$1 and status=$2', [s.id, (await db.q('select status from sub_orders where id=$1', [s.id]))[0].status])).rejects.toThrow(/non modifiable/);
+  });
+  it('ne laisse payer un vendeur par décision que si la commande a été expédiée', async () => {
+    const late = (await ok('admin', 'GET', '/api/admin/reports')).find((r: any) => r.status === 'open' && r.kind === 'dispute' && r.reason.startsWith('Non expédié'));
+    expect((await call('admin', 'POST', `/api/admin/reports/${late.id}`, { outcome: 'delivered', note: 'test' })).status).toBe(409);
+    await db.q(`update sub_orders set tracking='BJ999' where id=$1`, [late.sub_order_id]);
+    await ok('admin', 'POST', `/api/admin/reports/${late.id}`, { outcome: 'delivered', note: 'Preuve de livraison vue' });
+    const [s] = await db.q('select receipt_signed_at,released_by from sub_orders where id=$1', [late.sub_order_id]);
+    expect([s.receipt_signed_at, !!s.released_by]).toEqual([null, true]);
+  });
+  it('fait progresser un vendeur sans jamais limiter ses commandes', async () => {
+    tokens.noe = (await ok(null, 'POST', '/api/auth/pi', { accessToken: 'test-token-noe', privacyVersion: 2 })).token;
+    const shop = await openStore('noe', 'chez-noe');
+    const pid = await publish('noe', { title: 'Panier tressé', price: 1, variants: [{ label: '', stock: 500 }] });
+    const v = (await ok(null, 'GET', `/api/products/${pid}`)).variants[0].id;
+    const buy = async (who: string) => { await ok(who, 'PUT', '/api/cart', { variantId: v, quantity: 1 }); return call(who, 'POST', '/api/checkout', { acceptRules: true, delivery }); };
+    const buyers = Array.from({ length: 7 }, (_, i) => `acheteur${i}`);
+    for (const b of buyers) tokens[b] = (await ok(null, 'POST', '/api/auth/pi', { accessToken: `test-token-${b}`, privacyVersion: 2 })).token;
+    // Un nouveau vendeur reçoit autant de commandes qu'il a de clients.
+    const tries = await Promise.all(buyers.map(buy));
+    expect(tries.filter(r => r.status === 200)).toHaveLength(7);
+    expect(await ok('noe', 'GET', '/api/merchant/level')).toMatchObject({ level: 'new', open: 7, clients: 0 });
+    for (const [i, r] of tries.entries()) if (r.status === 200) {
+      await payWithPi(buyers[i]!, r.body);
+      const sub = (await ok(buyers[i]!, 'GET', '/api/orders'))[0].parts[0].id;
+      await ok('noe', 'POST', `/api/merchant/orders/${sub}/status`, { status: 'preparing' });
+      await ok('noe', 'POST', `/api/merchant/orders/${sub}/status`, { status: 'shipped', tracking: 'BJ1234' });
+      await ok(buyers[i]!, 'POST', `/api/orders/parts/${sub}/received`, { signed: true });
+      await ok(buyers[i]!, 'POST', `/api/products/${pid}/reviews`, { rating: 5 });
+    }
+    expect(await ok('noe', 'GET', '/api/merchant/level')).toMatchObject({ level: 'confirmed', open: 0, clients: 7, rating: 5 });
+    expect(await ok(null, 'GET', '/api/stores/chez-noe')).toMatchObject({ level: 'confirmed', clients: 7 });
+    await db.q('update reviews set rating=2 where product_id=$1', [pid]);
+    expect((await ok('noe', 'GET', '/api/merchant/level')).level).toBe('new'); // de mauvaises notes font redescendre
+    expect(shop.id).toBeTruthy();
   });
 
   it('masque la boutique si l’accès marchand prend fin, sans bloquer les commandes', async () => {

@@ -58,28 +58,27 @@ const EXAMPLES: Record<string, string> = {
   return_policy: 'Ex. : Retour accepté sous 7 jours si l’article est neuf et non porté.',
 };
 const DOCS = [
-  ['id_card', 'Photo de votre pièce d’identité', 'Carte d’identité, passeport ou permis. Le nom, la photo et la date doivent être bien lisibles.'],
-  ['selfie', 'Photo de vous avec votre pièce d’identité en main', 'Prenez la pièce en main, à côté de votre visage, puis faites la photo. Votre visage et la pièce doivent être bien lisibles, sans filtre ni lunettes de soleil.'],
   ['pi_menu', 'Capture 1 : menu de l’application Pi Network', 'Ouvrez Pi Network, touchez le menu, puis faites une capture où votre @pseudo est visible.'],
   ['pi_kyc', 'Capture 2 : vérifications du compte Pi', 'Dans le menu Pi Network : profil, puis « Vérifications du compte ». « Vérification d’identité (KYC) : Vérifié » doit être visible. Vous pouvez cacher votre e-mail.'],
 ] as const;
 /** Dossier demandé avant la validation. Les images ne sont visibles que par l'administration. */
-function Identity({ value, change }: { value: { full_name: string; identityConsent?: true }; change: (v: any) => void }) {
+function Identity({ value, change }: { value: { full_name: string; pi_username: string; identityConsent?: true }; change: (v: any) => void }) {
   const { data, reload } = useApi<any>('/merchant/identity');
+  useEffect(() => { if (data?.full_name && !data.locked) change({ ...value, full_name: data.full_name, pi_username: data.pi_username }); }, [data?.full_name, data?.pi_username]);
   const { run, busy } = useAction();
-  const { me } = useSession();
   if (!data) return null;
-  const complete = data.full_name && data.files.length === DOCS.length;
-  if (complete && data.locked) return <p className="text-sm font-bold text-leaf md:col-span-2">✓ {t('Identité vérifiée')}</p>;
+  const complete = data.full_name && data.pi_username && data.files.length === DOCS.length;
+  if (complete && data.locked) return <p className="text-sm font-bold text-leaf md:col-span-2">✓ {t('Dossier vérifié')}</p>;
   return (
     <fieldset className="space-y-3 rounded-xl bg-cream p-3 md:col-span-2">
       <legend className="text-sm font-bold">🛡 {t('Vérification du vendeur')}</legend>
-      <p className="text-xs text-ink/60">{t('Obligatoire pour protéger les acheteurs. Seule l’administration peut voir ces documents.')} {t('Votre compte')} : @{me!.username}</p>
-      <label className="block text-xs font-bold">{t('Nom complet (comme sur la pièce d’identité)')}<input className="field mt-1" required={!data.full_name && !data.locked} maxLength={120} autoComplete="name" placeholder={data.full_name || t('Ex. : Amina Dossou')} value={value.full_name} onChange={e => change({ ...value, full_name: e.target.value })} /></label>
+      <p className="text-xs text-ink/60">{t('Obligatoire pour protéger les acheteurs. Seule l’administration peut voir ces documents.')}</p>
+      <label className="block text-xs font-bold">{t('Nom complet (comme dans votre KYC Pi)')}<input className="field mt-1" required={!data.locked} maxLength={120} autoComplete="name" placeholder={t('Ex. : Amina Dossou')} value={value.full_name} onChange={e => change({ ...value, full_name: e.target.value })} /></label>
+      <label className="block text-xs font-bold">{t('Nom d’utilisateur Pi')}<input className="field mt-1" required={!data.locked} maxLength={61} autoCapitalize="none" autoCorrect="off" placeholder={t('Ex. : @aminadossou')} value={value.pi_username} onChange={e => change({ ...value, pi_username: e.target.value })} /><span className="mt-1 block font-normal text-ink/60">{t('Écrivez-le exactement comme dans l’application Pi Network. Il sera comparé à vos captures.')}</span></label>
       {DOCS.map(([k, title, help]) => <label key={k} className="block rounded-xl bg-white p-3 text-xs font-bold ring-1 ring-sand">{data.files.includes(k) ? '✅' : '⬜'} {t(title)}<span className="mt-1 block font-normal text-ink/60">{t(help)}</span>
         {data.files.includes(k) && <span className="block text-leaf">{t('Reçu')}{!data.locked && ` · ${t('choisissez une autre image pour le remplacer')}`}</span>}
         {!(data.locked && data.files.includes(k)) && <input type="file" accept="image/*" className="field mt-1" disabled={busy} onChange={e => { const file = e.target.files?.[0]; if (file) run(async () => { await api(`/merchant/identity/${k}`, 'PUT', { data: await encodeImage(file, 1800) }); }, t('Document reçu')).then(reload); e.target.value = ''; }} />}</label>)}
-      {!data.full_name && <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" required={!data.locked} checked={!!value.identityConsent} onChange={e => change({ ...value, identityConsent: e.target.checked ? true : undefined })} /><span>{t('J’accepte qu’Agora Mundo conserve ces documents pour vérifier mon identité et prévenir la fraude.')} <Link className="underline" to="/legal/privacy">{t('Confidentialité')}</Link></span></label>}
+      {!data.full_name && <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" required={!data.locked} checked={!!value.identityConsent} onChange={e => change({ ...value, identityConsent: e.target.checked ? true : undefined })} /><span>{t('J’accepte qu’Agora Mundo conserve ces informations et ces captures pour vérifier mon compte et prévenir la fraude.')} <Link className="underline" to="/legal/privacy">{t('Confidentialité')}</Link></span></label>}
     </fieldset>
   );
 }
@@ -93,7 +92,7 @@ function StoreForm({ initial }: { initial: typeof EMPTY_STORE }) {
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState('');
   const signed = ((initial as any).charter_version ?? 0) >= CHARTER_VERSION;
-  const [identity, setIdentity] = useState({ full_name: '', identityConsent: undefined as true | undefined });
+  const [identity, setIdentity] = useState({ full_name: '', pi_username: '', identityConsent: undefined as true | undefined });
   const [agreed, setAgreed] = useState(false);
   const field = (k: keyof typeof EMPTY_STORE, label: string, long = false, required = false) => <label className="block text-xs font-bold">{t(label)}
     {long ? <textarea className="field mt-1" rows={3} maxLength={k === 'description' ? 500 : 2000} placeholder={t(EXAMPLES[k] ?? '')} value={String(f[k] ?? '')} onChange={e => set({ ...f, [k]: e.target.value })} />
@@ -106,7 +105,7 @@ function StoreForm({ initial }: { initial: typeof EMPTY_STORE }) {
       // Autorisation nécessaire pour que Pi accepte le reversement automatique vers ce vendeur.
       if (window.Pi) await piAuthenticate(() => {}, ['username', 'payments', 'wallet_address']).catch(() => {});
       try {
-        await api('/merchant/store', 'PUT', { ...f, slug: trimSlug(f.slug), wallet_address: String(f.wallet_address ?? '').replace(/\s/g, '').toUpperCase(), shipping_fee: Number(zones[0].fee), delivery_zones: zones.map(z => ({ ...z, fee: Number(z.fee) })), charter_version: undefined, charterAccepted: signed ? undefined : agreed, full_name: identity.full_name || undefined, identityConsent: identity.identityConsent });
+        await api('/merchant/store', 'PUT', { ...f, slug: trimSlug(f.slug), wallet_address: String(f.wallet_address ?? '').replace(/\s/g, '').toUpperCase(), shipping_fee: Number(zones[0].fee), delivery_zones: zones.map(z => ({ ...z, fee: Number(z.fee) })), charter_version: undefined, charterAccepted: signed ? undefined : agreed, full_name: identity.full_name || undefined, pi_username: identity.pi_username || undefined, identityConsent: identity.identityConsent });
         toast(t('Boutique enregistrée')); refresh();
       } catch (e: any) { setProblem(explain(e.message)); }
       setSaving(false);
@@ -290,6 +289,17 @@ function Locked({ pending }: { pending: number | string }) {
     <p>{t('Vos clients n’ont pas encore signé l’accusé de réception de ces commandes. L’argent passe dans votre solde disponible dès qu’ils confirment avoir reçu le colis.')}</p>
     <Link className="font-bold underline" to="/merchant/orders">{t('Voir les commandes concernées')}</Link></div>;
 }
+export const LEVEL_NAMES = { new: ['🌱', 'Nouveau vendeur'], confirmed: ['⭐', 'Vendeur confirmé'], expert: ['🏆', 'Vendeur expert'] } as const;
+function Level() {
+  const { data: l } = useApi<any>('/merchant/level');
+  if (!l) return null;
+  const [icon, name] = LEVEL_NAMES[l.level as keyof typeof LEVEL_NAMES];
+  const next = l.level === 'new' ? l.steps.confirmed : l.level === 'confirmed' ? l.steps.expert : null;
+  return <div className="card space-y-2 text-sm"><p className="text-lg font-bold">{icon} {t(name)}</p>
+    <p>{t('Commandes en cours')} : <strong>{l.open}</strong> · {t('Note')} : <strong>{l.rating === null ? '—' : `★ ${l.rating.toFixed(1)} (${l.ratings})`}</strong></p>
+    {next && <><div className="h-2 overflow-hidden rounded-full bg-sand"><div className="h-full bg-promo" style={{ width: `${Math.min(100, l.clients / next.clients * 100)}%` }} /></div>
+      <p className="text-xs text-ink/60">{t('Niveau suivant')} : {Math.min(l.clients, next.clients)} / {next.clients} {t('clients différents ayant signé leur accusé')}, {t('avec une note d’au moins')} {next.rating} ★.</p></>}</div>;
+}
 function Overview() {
   const [by, setBy] = useState('day');
   const { data, error } = useApi<any>(`/merchant/stats?by=${by}`);
@@ -298,6 +308,7 @@ function Overview() {
     const c = data.counts, max = Math.max(1, ...data.series.map((s: any) => Number(s.revenue)));
     return <div className="space-y-4">
       {fin && <div className="grid grid-cols-2 gap-3 md:grid-cols-4"><Stat label="Revenus bruts" value={pi(fin.balance.gross)} /><Stat label="Commissions" value={pi(fin.balance.commissions)} /><Stat label="En attente de règlement" value={pi(fin.balance.pending)} /><Stat label="Solde disponible" value={pi(fin.balance.available)} /></div>}
+      <Level />
       {fin && <Locked pending={fin.balance.pending} />}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{[['Commandes', c.orders], ['En attente', c.waiting], ['En préparation', c.preparing], ['Expédiées', c.shipped], ['Livrées', c.delivered], ['Produits disponibles', c.available], ['Produits épuisés', c.out_of_stock]].map(([l, v]) => <Stat key={l} label={l} value={v} />)}</div>
       <div className="card"><div className="mb-3 flex flex-wrap justify-between gap-2"><h3 className="text-lg">{t('Ventes')}</h3><div className="flex gap-1">{[['day', 'Jour'], ['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année']].map(([v, l]) => <button key={v} className={`chip ${by === v ? 'bg-ink text-cream' : ''}`} onClick={() => setBy(v)}>{t(l)}</button>)}</div></div>

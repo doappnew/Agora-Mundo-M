@@ -77,6 +77,17 @@ function Receipt({ id, done }: { id: number; done: () => void }) {
     </form>
   );
 }
+/** Note laissée après la livraison : elle compte dans le niveau du vendeur. */
+function Rate({ item, done }: { item: any; done: () => void }) {
+  const [stars, setStars] = useState(0);
+  const [comment, setComment] = useState('');
+  const { run, busy } = useAction();
+  if (item.rating) return <p className="mt-2 text-xs">{t('Votre note')} : <span className="text-gold">{'★'.repeat(item.rating)}</span> · {item.title}</p>;
+  return <form className="mt-2 space-y-2 rounded-xl bg-white p-3" onSubmit={e => { e.preventDefault(); run(() => api(`/products/${item.productId}/reviews`, 'POST', { rating: stars, comment }), t('Merci pour votre avis')).then(ok => ok && done()); }}>
+    <p className="text-xs font-bold">{t('Êtes-vous satisfait ? Notez ce vendeur')} · {item.title}</p>
+    <div className="flex gap-1">{[1, 2, 3, 4, 5].map(n => <button key={n} type="button" aria-label={`${n} ★`} aria-pressed={stars >= n} className={`text-3xl leading-none ${stars >= n ? 'text-gold' : 'text-ink/20'}`} onClick={() => setStars(n)}>★</button>)}</div>
+    {stars > 0 && <><input className="field" maxLength={1000} placeholder={t('Un commentaire (facultatif)')} value={comment} onChange={e => setComment(e.target.value)} /><button className="btn !py-1.5" disabled={busy}>{t('Envoyer ma note')}</button></>}</form>;
+}
 function OrderList() {
   const { data, error, reload } = useApi<any[]>('/orders');
   const { run, busy } = useAction();
@@ -86,6 +97,7 @@ function OrderList() {
       {o.parts.map((s: any) => <div key={s.id} className="rounded-xl bg-cream p-3 text-sm">
         <div className="flex justify-between"><Link className="font-bold text-leaf" to={`/store/${s.storeSlug}`}>{s.store}</Link><span className="chip">{status(s.status)}</span></div>
         {s.items.map((i: any, n: number) => <p key={n}>{i.quantity} × <Link to={`/product/${i.productId}`} className="underline">{i.title}</Link> {i.label}</p>)}
+        {s.status === 'delivered' && s.items.map((i: any, n: number) => <Rate key={`r${n}`} item={i} done={reload} />)}
         {s.tracking && <p>{t('Suivi')} : {s.tracking}</p>}
         <div className="mt-2 flex gap-2">
           {s.proof && <a className="text-xs underline" href={s.proof} target="_blank" rel="noreferrer">{t('Photo de l’envoi')}</a>}

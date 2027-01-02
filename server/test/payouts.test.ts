@@ -39,7 +39,9 @@ it('ne débloque jamais l’argent sans l’accusé de l’acheteur, même aprè
   expect((await db.q('select status from sub_orders where id=$1', [part]))[0].status).toBe('out_for_delivery');
   expect(await db.q(`select 1 from notifications where kind='receipt_reminder'`)).toHaveLength(1); // un rappel, pas deux
   expect((await db.q('select receipt_escalated_at from sub_orders where id=$1', [part]))[0].receipt_escalated_at).toBeTruthy();
-  await db.tx(q => releaseFunds(q, { id: part, store_id: store })); // signature de l'acheteur
+  await expect(db.tx(q => releaseFunds(q, { id: part, store_id: store }))).rejects.toThrow(/accuse/); // la base bloque aussi
+  await db.q('update sub_orders set receipt_signed_at=now() where id=$1', [part]);
+  await db.tx(q => releaseFunds(q, { id: part, store_id: store }));
   expect(Number((await balance()).available)).toBe(97);
 });
 it('reverse une seule fois le net au marchand', async () => {

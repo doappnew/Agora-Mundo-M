@@ -1,3 +1,4 @@
+import { sellerLevel } from './levels.ts';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { fail, id, parse, type Ctx } from './http.ts';
@@ -87,7 +88,9 @@ export function publicRoutes(app: FastifyInstance, { db, config }: Ctx) {
     const [s] = await db.q(`select id,slug,name,description,about,delivery_zones,logo_url,banner_url,country,city,address,contact,shipping_policy,return_policy,verification,
        (select round(avg(r.rating),2) from reviews r join products p on p.id=r.product_id where p.store_id=s.id) rating
        from stores s where slug=$1 and status='active' and verification='verified'`, [req.params.slug]);
-    return s ?? fail(404, 'Boutique introuvable');
+    if (!s) fail(404, 'Boutique introuvable');
+    const { level, clients, ratings } = await sellerLevel(db.q, s!.id);
+    return { ...s, level, clients, ratings };
   });
 
   app.get<{ Params: { id: string } }>('/api/media/:id', async (req, reply) => {
