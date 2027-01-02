@@ -6,6 +6,7 @@ import { activeSubscription, amount, audit, fail, guards, id, notify, notifyRevi
 import { balances } from './finance.ts';
 import { releasePayment } from './payments.ts';
 import { piRate } from './rate.ts';
+import { CURRENCIES, piPrices, releaseHeld } from './auto-price.ts';
 
 const text = (max: number) => z.string().trim().max(max).default('');
 const media = z.string().regex(/^\/api\/media\/[0-9a-f-]{36}$/, 'Image non reconnue');
@@ -22,7 +23,9 @@ const storeBody = z.object({
 const productBody = z.object({
   title: z.string().trim().min(3).max(120), category_id: z.number().int(), description: text(5000), brand: text(60),
   reference: text(60), condition: z.enum(['new', 'used', 'refurbished']).default('new'),
-  price: amount, promo_price: amount.nullish(),
+  price: amount.optional(), promo_price: amount.nullish(),
+  // Prix automatique : montants en devise, le serveur calcule le prix en Pi.
+  auto_price: z.boolean().default(false), fiat_currency: z.enum(CURRENCIES).nullish(), fiat_price: amount.nullish(), fiat_promo: amount.nullish(),
   attributes: z.record(z.string().max(30), z.string().max(100)).default({}), delivery_terms: text(1000),
   images: z.array(media).max(8).default([]),
   variants: z.array(z.object({ id: z.number().int().optional(), label: text(80), stock: z.number().int().min(0).max(1e6) })).min(1).max(50),
@@ -128,9 +131,15 @@ export function merchantRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get('/api/merchant/rate-alert', async req => {
     const { store } = await g.store(req);
     const [row] = await db.q(`select s.value->>'from' "from", s.value->>'to' "to", s.value->>'at' "at",
-      (select count(*)::int from products p where p.store_id=$1 and p.status='published' and p.updated_at < (s.value->>'at')::timestamptz) products
+      (select count(*)::int from products p where p.store_id=$1 and p.status='published' and not p.auto_price and p.updated_at < (s.value->>'at')::timestamptz) products
       from platform_settings s where s.key='pi_rate_alert'`, [store.id]);
-    return { alert: row?.products ? { from: Number(row.from), to: Number(row.to), at: row.at, products: row.products } : null };
+    const [{ held }] = await db.q(`select count(*)::int held from products where store_id=$1 and auto_held and status='published'`, [store.id]);
+    return { alert: row?.products ? { from: Number(row.from), to: Number(row.to), at: row.at, products: row.products } : null, held };
+  });
+  app.post('/api/merchant/products/apply-rate', async req => {
+    const { store } = await g.store(req);
+    const rate = await piRate(fetch, m => req.log.warn(m)) ?? fail(503, 'Cours indisponible : réessayez plus tard');
+    return { changed: await releaseHeld(db, store.id, rate!) };
   });
 
   app.get('/api/merchant/products', async req => {
@@ -144,16 +153,30 @@ export function merchantRoutes(app: FastifyInstance, ctx: Ctx) {
     const { user, store } = await g.store(req);
     const sub = await requireSubscription(db.q, user.id);
     const b = parse(productBody, req.body);
-    if (b.promo_price && !sub.promotions) fail(402, "Les promotions ne sont pas incluses dans votre formule");
-    if (b.promo_price && b.promo_price >= b.price) fail(400, 'Le prix promotionnel doit être inférieur au prix');
+    if ((b.auto_price ? b.fiat_promo : b.promo_price) && !sub.promotions) fail(402, "Les promotions ne sont pas incluses dans votre formule");
+    let prices: { price: number; promo_price: number | null }, rate: number | null = null;
+    if (b.auto_price) {
+      if (!b.fiat_currency || !b.fiat_price) fail(400, 'Indiquez le prix en devise');
+      if (b.fiat_promo && b.fiat_promo >= b.fiat_price!) fail(400, 'Le prix promotionnel doit être inférieur au prix');
+      rate = (await piRate(fetch, m => req.log.warn(m)))?.[b.fiat_currency!] ?? null;
+      // Cours injoignable : un produit déjà automatique garde le dernier cours connu.
+      if (!rate && productId) rate = Number((await db.q('select auto_rate from products where id=$1 and store_id=$2 and auto_price and fiat_currency=$3', [productId, store.id, b.fiat_currency]))[0]?.auto_rate) || null;
+      if (!rate) fail(503, 'Cours indisponible pour le moment : choisissez un prix fixe en Pi, ou réessayez plus tard');
+      prices = piPrices(b.fiat_price!, b.fiat_promo ?? null, rate!);
+    } else {
+      if (!b.price) fail(400, 'Indiquez le prix en Pi');
+      if (b.promo_price && b.promo_price >= b.price!) fail(400, 'Le prix promotionnel doit être inférieur au prix');
+      prices = { price: b.price!, promo_price: b.promo_price ?? null };
+    }
     await ownMedia(user.id, b.images);
     return db.tx(async q => {
       if (!(await q('select 1 from categories where id=$1 and active', [b.category_id])).length) fail(400, 'Catégorie inconnue');
-      const values = [b.title, b.category_id, b.description, b.brand, b.reference, b.condition, b.price, b.promo_price ?? null, b.attributes, b.delivery_terms];
-      const cols = 'title,category_id,description,brand,reference,condition,price,promo_price,attributes,delivery_terms';
+      const values = [b.title, b.category_id, b.description, b.brand, b.reference, b.condition, prices.price, prices.promo_price, b.attributes, b.delivery_terms,
+        b.auto_price, b.auto_price ? b.fiat_currency : null, b.auto_price ? b.fiat_price : null, b.auto_price ? b.fiat_promo ?? null : null, rate];
+      const cols = 'title,category_id,description,brand,reference,condition,price,promo_price,attributes,delivery_terms,auto_price,fiat_currency,fiat_price,fiat_promo,auto_rate';
       const [p] = productId
-        ? await q(`update products set (${cols},updated_at)=($3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now()) where id=$1 and store_id=$2 returning id,status`, [productId, store.id, ...values])
-        : await q(`insert into products(store_id,${cols}) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id,status`, [store.id, ...values]);
+        ? await q(`update products set (${cols},auto_held,updated_at)=($3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,false,now()) where id=$1 and store_id=$2 returning id,status`, [productId, store.id, ...values])
+        : await q(`insert into products(store_id,${cols}) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) returning id,status`, [store.id, ...values]);
       if (!p) fail(404, 'Produit introuvable');
       await q('delete from product_images where product_id=$1', [p.id]);
       for (const [i, url] of b.images.entries()) await q('insert into product_images(product_id,url,position) values($1,$2,$3)', [p.id, url, i]);

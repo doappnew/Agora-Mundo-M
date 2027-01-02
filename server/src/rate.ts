@@ -5,6 +5,8 @@ const XOF_PER_EUR = 655.957; // parité fixe du franc CFA
 const TTL = 10 * 60_000;
 let cache: { rate: PiRate; until: number } | undefined;
 export const clearRateCache = () => { cache = undefined; };
+/** Réservé aux tests : impose un cours sans appel réseau. */
+export const setRateCache = (rate: PiRate) => { cache = { rate, until: Date.now() + TTL }; };
 
 const positive = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
 const json = async (get: typeof fetch, url: string) => {

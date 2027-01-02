@@ -76,7 +76,7 @@ export function customerRoutes(app: FastifyInstance, ctx: Ctx) {
   /** Tous les montants sont calculés ici ; le navigateur n'envoie que l'adresse. */
   app.post('/api/checkout', async req => {
     const u = await g.user(req);
-    const { delivery } = parse(z.object({ delivery: address, acceptRules: z.literal(true, { message: 'Acceptez les règles d’achat pour commander' }) }), req.body);
+    const { delivery, expected } = parse(z.object({ delivery: address, expected: z.number().nonnegative().optional(), acceptRules: z.literal(true, { message: 'Acceptez les règles d’achat pour commander' }) }), req.body);
     await sweep(ctx);
     return db.tx(async q => {
       // Une seule réservation à la fois : on libère la précédente restée sans paiement Pi.
@@ -97,6 +97,9 @@ export function customerRoutes(app: FastifyInstance, ctx: Ctx) {
         if (l.stock < l.quantity) fail(409, `Stock insuffisant pour « ${l.title} »`);
         await q('update product_variants set stock=stock-$2 where id=$1', [l.variant_id, l.quantity]);
       }
+      // Un prix automatique a pu changer depuis l'affichage du panier : le client doit voir le nouveau montant avant de payer.
+      if (expected !== undefined && Math.abs(lines.reduce((s, l) => s + Number(l.price) * l.quantity, 0) - expected) > 1e-6)
+        fail(409, 'Le prix d’un article vient de changer. Vérifiez le nouveau total, puis validez à nouveau.');
       // Chaque boutique doit desservir l'adresse ; le tarif est celui de la zone trouvée.
       const fees = new Map<number, number>();
       for (const storeId of new Set<number>(lines.map(l => l.store_id))) {

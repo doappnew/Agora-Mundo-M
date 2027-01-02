@@ -122,50 +122,59 @@ function StoreSettings() {
     <StoreForm initial={Object.fromEntries(Object.entries(EMPTY_STORE).map(([k, v]) => [k, data[k] ?? v]).concat([['charter_version', data.charter_version]])) as typeof EMPTY_STORE} /></>}</State>;
 }
 
-const NEW = { title: '', category_id: 0, description: '', brand: '', reference: '', condition: 'new', price: '', promo_price: '', attributes: {} as Record<string, string>, delivery_terms: '', images: [] as string[], variants: [{ label: '', stock: 1 }] as { id?: number; label: string; stock: number }[] };
+const NEW = { title: '', category_id: 0, description: '', brand: '', reference: '', condition: 'new', price: '', promo_price: '', auto_price: true, fiat_currency: 'xof', fiat_price: '', fiat_promo: '', attributes: {} as Record<string, string>, delivery_terms: '', images: [] as string[], variants: [{ label: '', stock: 1 }] as { id?: number; label: string; stock: number }[] };
 const CURRENCIES = [['xof', 'FCFA'], ['usd', 'USD ($)'], ['eur', 'EUR (€)']] as const;
-const toPi = (amount: string, rate: number) => { const v = Number(amount) / rate; return v > 0 && Number.isFinite(v) ? String(Number(v.toFixed(v >= 1 ? 2 : 4))) : ''; };
-/** Aide réservée au vendeur : les clients ne voient que des prix en Pi. */
-function PriceCalculator({ apply }: { apply: (k: 'price' | 'promo_price', value: string) => void }) {
+const SYMBOL: Record<string, string> = { xof: 'FCFA', usd: '$', eur: '€' };
+// Même arrondi que le serveur (auto-price.ts).
+const toPi = (amount: string, rate: number) => { const v = Number(amount) / rate; return v > 0 && Number.isFinite(v) ? String(Number(v.toFixed(v >= 1 ? 2 : v >= 0.01 ? 4 : 7))) : ''; };
+/** Réservé au vendeur : les clients ne voient que des prix en Pi. */
+function PriceCalculator({ f, change }: { f: typeof NEW; change: (v: Partial<typeof NEW>) => void }) {
   const { data } = useApi<any>('/merchant/pi-rate');
-  const [cur, setCur] = useState<'xof' | 'usd' | 'eur'>('xof');
   const [typed, setTyped] = useState<string | null>(null);
-  const [amounts, setAmounts] = useState({ price: '', promo_price: '' });
-  const market = data?.[cur] ? String(Number(Number(data[cur]).toPrecision(4))) : '';
-  const rate = typed ?? market;
-  const fill = (next: typeof amounts, r: number, only?: 'price' | 'promo_price') => (only ? [only] : ['price', 'promo_price'] as const).forEach(k => { if (next[k] && toPi(next[k], r)) apply(k, toPi(next[k], r)); });
+  const cur = f.fiat_currency, auto = f.auto_price;
+  const market = data?.[cur] ? Number(data[cur]) : 0;
+  const shown = typed !== null && !auto ? typed : market ? String(Number(market.toPrecision(4))) : '';
+  const rate = typed !== null && !auto ? Number(typed) : market;
+  useEffect(() => {
+    // Un prix fixe ne change que si un montant en devise est saisi.
+    if (f.fiat_price && toPi(f.fiat_price, rate)) change({ price: toPi(f.fiat_price, rate) });
+    if (f.fiat_promo ? toPi(f.fiat_promo, rate) : auto) change({ promo_price: f.fiat_promo ? toPi(f.fiat_promo, rate) : '' });
+  }, [rate, f.fiat_price, f.fiat_promo, auto]);
   return (
-    <div className="space-y-2 rounded-2xl border border-ink/15 p-3 md:col-span-2">
-      <p className="text-sm font-bold">🧮 {t('Calculette de prix')}</p>
-      <p className="text-xs text-ink/60">{t('Saisissez votre prix en devise : le prix en Pi se remplit tout seul. Vos clients ne voient que le prix en Pi.')}</p>
+    <div className="space-y-3 rounded-2xl border border-ink/15 p-3 md:col-span-2">
+      <p className="text-sm font-bold">🧮 {t('Comment fixer le prix ?')}</p>
+      <div className="grid gap-2 md:grid-cols-2">{([[true, 'Prix automatique', 'Votre prix en devise reste le même. Le prix en Pi suit le marché tout seul.'], [false, 'Prix fixe en Pi', 'Le prix en Pi ne bouge pas, même si le cours change.']] as const).map(([v, title, text]) =>
+        <label key={title} className={`flex gap-2 rounded-xl border-2 p-3 ${auto === v ? 'border-promo' : 'border-sand'}`}><input type="radio" name="price-mode" className="mt-1" checked={auto === v} onChange={() => { setTyped(null); change({ auto_price: v }); }} /><span><strong className="block text-sm">{t(title)}</strong><span className="text-xs text-ink/60">{t(text)}</span></span></label>)}</div>
       <div className="grid grid-cols-2 gap-2">
-        <label className="text-xs font-bold">{t('Devise')}<select className="field mt-1" value={cur} onChange={e => { setCur(e.target.value as typeof cur); setTyped(null); setAmounts({ price: '', promo_price: '' }); }}>{CURRENCIES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
-        <label className="text-xs font-bold">{t('Valeur de 1 Pi')}<input type="number" step="any" min="0" className="field mt-1" value={rate} onChange={e => { setTyped(e.target.value); fill(amounts, Number(e.target.value)); }} /></label>
-        {(['price', 'promo_price'] as const).map(k => <label key={k} className="text-xs font-bold">{t(k === 'price' ? 'Prix en devise' : 'Prix promo en devise')}<input type="number" step="any" min="0" className="field mt-1" value={amounts[k]} onChange={e => { const next = { ...amounts, [k]: e.target.value }; setAmounts(next); if (k === 'promo_price' && !e.target.value) apply(k, ''); else fill(next, Number(rate), k); }} /></label>)}
+        <label className="text-xs font-bold">{t('Devise')}<select className="field mt-1" value={cur} onChange={e => { setTyped(null); change({ fiat_currency: e.target.value, fiat_price: '', fiat_promo: '' }); }}>{CURRENCIES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
+        <label className="text-xs font-bold">{t('Valeur de 1 Pi')}<input type="number" step="any" min="0" className="field mt-1" readOnly={auto} value={shown} onChange={e => setTyped(e.target.value)} /></label>
+        <label className="text-xs font-bold">{t('Prix en devise')}<input type="number" step="any" min="0" required={auto} className="field mt-1" value={f.fiat_price} onChange={e => change({ fiat_price: e.target.value })} /></label>
+        <label className="text-xs font-bold">{t('Prix promo en devise')}<input type="number" step="any" min="0" className="field mt-1" value={f.fiat_promo} onChange={e => change({ fiat_promo: e.target.value, ...(e.target.value ? {} : { promo_price: '' }) })} /></label>
       </div>
-      <p className="text-xs text-ink/60">{market && typed === null ? `${t('Cours du marché, indicatif')} (${data.source})` : t('Indiquez la valeur de 1 Pi dans cette devise.')}</p>
+      <p className="text-xs text-ink/60">{market && (auto || typed === null) ? `${t('Cours du marché, indicatif')} (${data.source}). ` : auto ? `${t('Cours indisponible pour le moment.')} ` : `${t('Indiquez la valeur de 1 Pi dans cette devise.')} `}{t('Vos clients ne voient que le prix en Pi.')}</p>
       {cur !== 'usd' && <p className="text-[10px] text-ink/50"><a className="underline" href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">Rates By Exchange Rate API</a></p>}
     </div>
   );
 }
 function ProductForm({ product, done }: { product: any; done: () => void }) {
-  const [f, set] = useState<typeof NEW>(() => product ? { ...NEW, ...product, price: String(Number(product.price)), promo_price: product.promo_price ? String(Number(product.promo_price)) : '' } : NEW);
+  const [f, set] = useState<typeof NEW>(() => product ? { ...NEW, ...product, price: String(Number(product.price)), promo_price: product.promo_price ? String(Number(product.promo_price)) : '',
+    fiat_currency: product.fiat_currency ?? 'xof', fiat_price: product.fiat_price ? String(Number(product.fiat_price)) : '', fiat_promo: product.fiat_promo ? String(Number(product.fiat_promo)) : '' } : NEW);
   const cats = useApi<any[]>('/categories').data ?? [];
   const { busy, run } = useAction();
   const save = async (publish: boolean) => {
     const ok = await run(async () => {
-      const body = { title: f.title, category_id: Number(f.category_id), description: f.description, brand: f.brand, reference: f.reference, condition: f.condition, price: Number(f.price), promo_price: f.promo_price ? Number(f.promo_price) : null, attributes: Object.fromEntries(Object.entries(f.attributes).filter(([, v]) => v)), delivery_terms: f.delivery_terms, images: f.images, variants: f.variants.map(v => ({ id: v.id, label: v.label, stock: Number(v.stock) })) };
+      const body = { title: f.title, category_id: Number(f.category_id), description: f.description, brand: f.brand, reference: f.reference, condition: f.condition, ...(f.auto_price ? { auto_price: true, fiat_currency: f.fiat_currency, fiat_price: Number(f.fiat_price), fiat_promo: f.fiat_promo ? Number(f.fiat_promo) : null } : { price: Number(f.price), promo_price: f.promo_price ? Number(f.promo_price) : null }), attributes: Object.fromEntries(Object.entries(f.attributes).filter(([, v]) => v)), delivery_terms: f.delivery_terms, images: f.images, variants: f.variants.map(v => ({ id: v.id, label: v.label, stock: Number(v.stock) })) };
       const saved = await api(product ? `/merchant/products/${product.id}` : '/merchant/products', product ? 'PUT' : 'POST', body);
       if (publish) await api(`/merchant/products/${saved.id}/status`, 'POST', { status: 'published' });
     }, publish ? t('Produit publié') : t('Brouillon enregistré'));
     if (ok) { dispatchEvent(new Event('product-saved')); done(); }
   };
-  const input = (k: 'title' | 'brand' | 'reference' | 'price' | 'promo_price', label: string, type = 'text') => <label className="block text-xs font-bold">{t(label)}<input type={type} step="any" min="0" className="field mt-1" value={f[k]} onChange={e => set({ ...f, [k]: e.target.value })} /></label>;
+  const input = (k: 'title' | 'brand' | 'reference' | 'price' | 'promo_price', label: string, type = 'text') => <label className="block text-xs font-bold">{t(label)}<input type={type} step="any" min="0" readOnly={f.auto_price && type === 'number'} className="field mt-1" value={f[k]} onChange={e => set({ ...f, [k]: e.target.value })} /></label>;
   return (
     <form className="card grid gap-3 md:grid-cols-2" onSubmit={e => { e.preventDefault(); save(false); }}>
       {input('title', 'Nom du produit')}
       <label className="text-xs font-bold">{t('Catégorie')}<select required className="field mt-1" value={f.category_id || ''} onChange={e => set({ ...f, category_id: Number(e.target.value) })}><option value="">—</option>{cats.map(c => <option key={c.id} value={c.id}>{c.parent_id ? '↳ ' : ''}{c.name_fr}</option>)}</select></label>
-      <PriceCalculator apply={(k, value) => set(x => ({ ...x, [k]: value }))} />
+      <PriceCalculator f={f} change={v => set(x => ({ ...x, ...v }))} />
       {input('price', 'Prix en Pi', 'number')}{input('promo_price', 'Prix promotionnel', 'number')}{input('brand', 'Marque')}{input('reference', 'Référence')}
       <label className="text-xs font-bold">{t('État')}<select className="field mt-1" value={f.condition} onChange={e => set({ ...f, condition: e.target.value })}><option value="new">{t('Neuf')}</option><option value="used">{t('Occasion')}</option><option value="refurbished">{t('Reconditionné')}</option></select></label>
       {['Couleur', 'Taille', 'Poids', 'Dimensions'].map(k => <label key={k} className="text-xs font-bold">{t(k)}<input className="field mt-1" value={f.attributes[k] ?? ''} onChange={e => set({ ...f, attributes: { ...f.attributes, [k]: e.target.value } })} /></label>)}
@@ -188,6 +197,7 @@ function Products() {
   const { data, error, reload } = useApi<any[]>('/merchant/products');
   const [edit, setEdit] = useState<any>(undefined);
   const { run } = useAction();
+  useEffect(() => { addEventListener('prices-applied', reload); return () => removeEventListener('prices-applied', reload); }, []);
   if (edit !== undefined) return <><button className="btn-soft mb-3" onClick={() => setEdit(undefined)}>← {t('Retour')}</button><ProductForm product={edit} done={() => { setEdit(undefined); reload(); }} /></>;
   const set = (id: number, s: string) => run(() => api(`/merchant/products/${id}/status`, 'POST', { status: s })).then(reload);
   return (
@@ -198,6 +208,7 @@ function Products() {
           {p.images[0] && <img src={p.images[0]} alt="" className="size-16 shrink-0 rounded-xl object-cover" />}
           <div className="min-w-0 flex-1"><strong className="block break-words">{p.title}</strong>
             <p className="text-sm font-bold text-coral">{pi(p.price)}</p>
+            {p.auto_price && <p className="text-xs text-ink/60">{p.auto_held ? '⏸' : '🔄'} {t(p.auto_held ? 'Prix automatique en pause' : 'Prix automatique')} · {Number(p.fiat_price).toLocaleString(lang)} {SYMBOL[p.fiat_currency]}</p>}
             <p className="text-xs">{t('Stock')} {p.variants.reduce((s: number, v: any) => s + v.stock, 0)} · {p.views} {t('vues')} · <span className="chip">{status(p.status)}</span></p></div>
         </div>
         <button className="btn w-full !py-2" onClick={() => setEdit(p)}>{t('Modifier le prix et le stock')}</button>
@@ -283,21 +294,31 @@ function Review() {
 }
 
 const dollars = (n: number) => `${Number(Number(n).toPrecision(3)).toLocaleString(lang, { maximumFractionDigits: 6 })} $`;
+function HeldPrices({ count, done }: { count: number; done: () => void }) {
+  const { run, busy } = useAction();
+  return (
+    <div role="status" className="card space-y-2 border-2 border-promo">
+      <p className="font-bold">⏸ {t('Prix automatiques en pause')} : {count}</p>
+      <p className="text-sm">{t('Le cours de Pi a bougé de plus de 30 % d’un coup. Par sécurité, vos prix n’ont pas changé. Vérifiez le cours, puis décidez.')}</p>
+      <button className="btn-hot" disabled={busy} onClick={() => run(() => api('/merchant/products/apply-rate', 'POST', {}), t('Prix mis à jour')).then(ok => { if (ok) { done(); dispatchEvent(new Event('prices-applied')); } })}>{t('Appliquer le nouveau cours')}</button>
+    </div>
+  );
+}
 function RateAlert() {
   const { data, reload } = useApi<any>('/merchant/rate-alert');
   useEffect(() => { addEventListener('product-saved', reload); return () => removeEventListener('product-saved', reload); }, []);
   const [closed, setClosed] = useState(() => { try { return localStorage.getItem('rate-alert'); } catch { return null; } });
-  const a = data?.alert;
-  if (!a || closed === a.at) return null;
+  const a = data?.alert, held = data?.held ? <HeldPrices count={data.held} done={reload} /> : null;
+  if (!a || closed === a.at) return held;
   const up = a.to > a.from;
   const close = () => { setClosed(a.at); try { localStorage.setItem('rate-alert', a.at); } catch { /* stockage indisponible */ } };
-  return (
+  return (<>{held}
     <div role="status" className="card space-y-2 border-2 border-promo">
       <p className="font-bold">{up ? '📈' : '📉'} {t(up ? 'Le cours de Pi a monté' : 'Le cours de Pi a baissé')} : {dollars(a.from)} → {dollars(a.to)} ({up ? '+' : '−'}{Math.round(Math.abs(a.to / a.from - 1) * 100)} %)</p>
       <p className="text-sm">{t(up ? 'Vos articles reviennent plus cher à vos clients. Vous pouvez baisser vos prix en Pi.' : 'Vos ventes vous rapportent moins. Vous pouvez augmenter vos prix en Pi.')}</p>
       <p className="text-xs text-ink/60">{t('Produits à revoir')} : {a.products}</p>
       <div className="flex flex-wrap gap-2"><Link className="btn-hot" to="/merchant/products" onClick={() => scrollTo(0, 0)}>{t('Mettre à jour mes prix')}</Link><button className="btn-soft" onClick={close}>{t('Garder mes prix')}</button></div>
-    </div>
+    </div></>
   );
 }
 function Space() {

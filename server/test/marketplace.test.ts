@@ -1,5 +1,7 @@
 import { flagLate } from '../src/rules.ts';
 import { checkRate } from '../src/rate-alert.ts';
+import { piPrices, reprice } from '../src/auto-price.ts';
+import { setRateCache } from '../src/rate.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.ts';
 import { connect, migrate, type Db } from '../src/db.ts';
@@ -244,6 +246,44 @@ describe('parcours complet', () => {
     expect((await ok('awa', 'GET', '/api/merchant/rate-alert')).alert).toBeNull(); // prix revus
     expect(await checkRate(db, 0.063)).toMatchObject({ from: 0.07, to: 0.063 }); // baisse de 10 % pile
     expect((await call('client', 'GET', '/api/merchant/rate-alert')).status).not.toBe(200);
+  });
+
+  it('fait suivre le marché aux prix automatiques, sans toucher aux commandes ni aux prix fixes', async () => {
+    const at = (xof: number) => { const r = { usd: xof / 600, eur: xof / 655.957, xof, source: 'test', at: '' }; setRateCache(r); return r; };
+    const mine = async (pid: number) => (await ok('kofi', 'GET', '/api/merchant/products')).find((p: any) => p.id === pid);
+    at(2500);
+    const auto = await publish('kofi', { title: 'Article automatique', price: undefined, auto_price: true, fiat_currency: 'xof', fiat_price: 5000, fiat_promo: 4000 });
+    const fixed = await publish('kofi', { title: 'Article fixe', price: 2 });
+    expect(await mine(auto)).toMatchObject({ price: '2.0000000', promo_price: '1.6000000', auto_price: true });
+    const shown = await ok(null, 'GET', `/api/products/${auto}`);
+    expect(JSON.stringify(shown)).not.toMatch(/fiat|auto_/); // la devise reste chez le vendeur
+
+    await reprice(db, at(2540)); // +1,6 % : rien
+    expect((await mine(auto)).price).toBe('2.0000000');
+    // Panier affiché à 1,6 Pi, puis le cours bouge : l'ancien total est refusé, le nouveau accepté, puis figé.
+    await db.q('delete from cart_items');
+    const delivery2 = { ...delivery };
+    await ok('client', 'PUT', '/api/cart', { variantId: shown.variants[0].id, quantity: 1 });
+    await reprice(db, at(3125)); // +25 %
+    expect(await mine(auto)).toMatchObject({ price: '1.6000000', promo_price: '1.2800000' });
+    expect((await call('client', 'POST', '/api/checkout', { acceptRules: true, delivery: delivery2, expected: 1.6 })).status).toBe(409);
+    const intent = await ok('client', 'POST', '/api/checkout', { acceptRules: true, delivery: delivery2, expected: 1.28 });
+    await reprice(db, at(2500)); // −20 %
+    expect((await mine(auto)).promo_price).toBe('1.6000000');
+    const [order] = await db.q('select total from orders where id=$1', [intent.orderId]);
+    expect(Number(order.total)).toBe(intent.amount);
+
+    await reprice(db, at(5000)); // ×2 d'un coup : gel et alerte unique
+    await reprice(db, at(5000));
+    expect(await mine(auto)).toMatchObject({ price: '2.0000000', auto_held: true });
+    expect((await ok('kofi', 'GET', '/api/merchant/rate-alert')).held).toBe(1);
+    expect(await db.q(`select 1 from notifications n join users u on u.id=n.user_id where u.username='kofi' and n.kind='pi_rate_hold'`)).toHaveLength(1);
+    expect(await ok('kofi', 'POST', '/api/merchant/products/apply-rate', {})).toEqual({ changed: 1 });
+    expect(await mine(auto)).toMatchObject({ price: '1.0000000', promo_price: '0.8000000', auto_held: false });
+    expect((await mine(fixed)).price).toBe('2.0000000');
+    expect((await call('kofi', 'POST', '/api/merchant/products', { title: 'Sans prix', category_id: 1, auto_price: true, variants: [{ label: '', stock: 1 }] })).status).toBe(400);
+    expect(piPrices(1000.01, 1000, 1)).toEqual({ price: 1000.01, promo_price: 1000 });
+    expect(piPrices(5000.001, 5000, 1)).toEqual({ price: 5000.001, promo_price: 5000 });
   });
 
   it('masque la boutique si l’accès marchand prend fin, sans bloquer les commandes', async () => {
