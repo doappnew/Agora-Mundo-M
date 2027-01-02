@@ -5,10 +5,10 @@ import { Conversations } from '../inbox.tsx';
 import { COUNTRIES, countryValue, type Zone } from '../zones.ts';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes, useNavigate } from 'react-router-dom';
-import { api, useApi, useSession } from '../api.tsx';
+import { api, CHARTER_VERSION, useApi, useSession } from '../api.tsx';
 import { Market } from '../art.tsx';
 import { date, lang, pi, status, t } from '../i18n.ts';
-import { Empty, Guard, State, uploadImage, useAction } from '../ui.tsx';
+import { encodeImage, Empty, Guard, State, uploadImage, useAction } from '../ui.tsx';
 
 export function Become() {
   const { data, error } = useApi<any[]>('/plans');
@@ -57,6 +57,31 @@ const EXAMPLES: Record<string, string> = {
   shipping_policy: 'Ex. : Expédition sous 2 jours. Livraison à domicile à Cotonou en 2 à 4 jours.',
   return_policy: 'Ex. : Retour accepté sous 7 jours si l’article est neuf et non porté.',
 };
+const DOCS = [
+  ['id_card', 'Photo de votre pièce d’identité', 'Carte d’identité, passeport ou permis. Le nom, la photo et la date doivent être bien lisibles.'],
+  ['pi_menu', 'Capture 1 : menu de l’application Pi Network', 'Ouvrez Pi Network, touchez le menu, puis faites une capture où votre @pseudo est visible.'],
+  ['pi_kyc', 'Capture 2 : vérifications du compte Pi', 'Dans le menu Pi Network : profil, puis « Vérifications du compte ». « Vérification d’identité (KYC) : Vérifié » doit être visible. Vous pouvez cacher votre e-mail.'],
+] as const;
+/** Dossier demandé avant la validation. Les images ne sont visibles que par l'administration. */
+function Identity({ value, change }: { value: { full_name: string; identityConsent?: true }; change: (v: any) => void }) {
+  const { data, reload } = useApi<any>('/merchant/identity');
+  const { run, busy } = useAction();
+  const { me } = useSession();
+  if (!data) return null;
+  const complete = data.full_name && data.files.length === DOCS.length;
+  if (complete && data.locked) return <p className="text-sm font-bold text-leaf md:col-span-2">✓ {t('Identité vérifiée')}</p>;
+  return (
+    <fieldset className="space-y-3 rounded-xl bg-cream p-3 md:col-span-2">
+      <legend className="text-sm font-bold">🛡 {t('Vérification du vendeur')}</legend>
+      <p className="text-xs text-ink/60">{t('Obligatoire pour protéger les acheteurs. Seule l’administration peut voir ces documents.')} {t('Votre compte')} : @{me!.username}</p>
+      <label className="block text-xs font-bold">{t('Nom complet (comme sur la pièce d’identité)')}<input className="field mt-1" required={!data.full_name && !data.locked} maxLength={120} autoComplete="name" placeholder={data.full_name || t('Ex. : Amina Dossou')} value={value.full_name} onChange={e => change({ ...value, full_name: e.target.value })} /></label>
+      {DOCS.map(([k, title, help]) => <label key={k} className="block rounded-xl bg-white p-3 text-xs font-bold ring-1 ring-sand">{data.files.includes(k) ? '✅' : '⬜'} {t(title)}<span className="mt-1 block font-normal text-ink/60">{t(help)}</span>
+        {data.files.includes(k) && <span className="block text-leaf">{t('Reçu')}{!data.locked && ` · ${t('choisissez une autre image pour le remplacer')}`}</span>}
+        {!(data.locked && data.files.includes(k)) && <input type="file" accept="image/*" className="field mt-1" disabled={busy} onChange={e => { const file = e.target.files?.[0]; if (file) run(async () => { await api(`/merchant/identity/${k}`, 'PUT', { data: await encodeImage(file, 1800) }); }, t('Document reçu')).then(reload); e.target.value = ''; }} />}</label>)}
+      {!data.full_name && <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" required={!data.locked} checked={!!value.identityConsent} onChange={e => change({ ...value, identityConsent: e.target.checked ? true : undefined })} /><span>{t('J’accepte qu’Agora Mundo conserve ces documents pour vérifier mon identité et prévenir la fraude.')} <Link className="underline" to="/legal/privacy">{t('Confidentialité')}</Link></span></label>}
+    </fieldset>
+  );
+}
 function StoreForm({ initial }: { initial: typeof EMPTY_STORE }) {
   const [f, set] = useState(initial);
   const [zones, setZones] = useState<Zone[]>(() => ((initial as any).delivery_zones?.length ? (initial as any).delivery_zones : [{ country: countryValue(initial.country ?? ''), city: '', fee: Number(initial.shipping_fee ?? 0), delay: '' }]));
@@ -66,7 +91,8 @@ function StoreForm({ initial }: { initial: typeof EMPTY_STORE }) {
   const { toast, refresh } = useSession();
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState('');
-  const signed = !!(initial as any).charter_version;
+  const signed = ((initial as any).charter_version ?? 0) >= CHARTER_VERSION;
+  const [identity, setIdentity] = useState({ full_name: '', identityConsent: undefined as true | undefined });
   const [agreed, setAgreed] = useState(false);
   const field = (k: keyof typeof EMPTY_STORE, label: string, long = false, required = false) => <label className="block text-xs font-bold">{t(label)}
     {long ? <textarea className="field mt-1" rows={3} maxLength={k === 'description' ? 500 : 2000} placeholder={t(EXAMPLES[k] ?? '')} value={String(f[k] ?? '')} onChange={e => set({ ...f, [k]: e.target.value })} />
@@ -79,7 +105,7 @@ function StoreForm({ initial }: { initial: typeof EMPTY_STORE }) {
       // Autorisation nécessaire pour que Pi accepte le reversement automatique vers ce vendeur.
       if (window.Pi) await piAuthenticate(() => {}, ['username', 'payments', 'wallet_address']).catch(() => {});
       try {
-        await api('/merchant/store', 'PUT', { ...f, slug: trimSlug(f.slug), wallet_address: String(f.wallet_address ?? '').replace(/\s/g, '').toUpperCase(), shipping_fee: Number(zones[0].fee), delivery_zones: zones.map(z => ({ ...z, fee: Number(z.fee) })), charter_version: undefined, charterAccepted: signed ? undefined : agreed });
+        await api('/merchant/store', 'PUT', { ...f, slug: trimSlug(f.slug), wallet_address: String(f.wallet_address ?? '').replace(/\s/g, '').toUpperCase(), shipping_fee: Number(zones[0].fee), delivery_zones: zones.map(z => ({ ...z, fee: Number(z.fee) })), charter_version: undefined, charterAccepted: signed ? undefined : agreed, full_name: identity.full_name || undefined, identityConsent: identity.identityConsent });
         toast(t('Boutique enregistrée')); refresh();
       } catch (e: any) { setProblem(explain(e.message)); }
       setSaving(false);
@@ -106,6 +132,7 @@ function StoreForm({ initial }: { initial: typeof EMPTY_STORE }) {
         </div>)}
         {zones.length < 40 && <button type="button" className="btn-soft !py-1.5" onClick={() => setZones([...zones, { country: '', city: '', fee: 0, delay: '' }])}>+ {t('Ajouter une zone')}</button>}
       </fieldset>
+      <Identity value={identity} change={setIdentity} />
       {!signed && <Charter accepted={agreed} onChange={setAgreed} />}
       <p className="text-xs text-ink/60 md:col-span-2">{t('Ne saisissez jamais votre phrase secrète ni une clé commençant par S.')}</p>
       {problem && <p role="alert" className="rounded-xl bg-coral/10 p-3 text-sm font-bold text-coral md:col-span-2">{problem}</p>}
@@ -244,6 +271,8 @@ function Orders() {
     {o.items.map((i: any, n: number) => <p key={n}>{i.quantity} × {i.title} {i.label} — {pi(i.price)}</p>)}
     <p className="text-ink/60">{o.address.name} · {o.address.phone} · {o.address.line}, {o.address.city}, {o.address.country}</p>
     <p>{t('Total')} {pi(Number(o.items_total) + Number(o.shipping_fee))} · {t('Commission')} {pi(o.commission)}</p>
+    {['shipped', 'out_for_delivery'].includes(o.status) && <p className="rounded-xl bg-gold/20 p-2 font-bold">🔒 {t('Argent bloqué jusqu’à la signature du client. À la livraison, demandez-lui d’ouvrir « Gérer les commandes » et de signer l’accusé de réception devant vous.')}</p>}
+    {o.receipt_signed_at && <p className="font-bold text-leaf">✍ {t('Accusé de réception signé le')} {new Date(o.receipt_signed_at).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })}</p>}
     {o.status === 'preparing' && <Ship busy={busy} send={body => move(o.id, { status: 'shipped', ...body })} />}
     {o.status === 'disputed' || o.status === 'refunded' ? <Dispute subId={o.id} /> : null}
     <div className="flex flex-wrap gap-2">

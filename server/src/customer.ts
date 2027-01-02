@@ -8,7 +8,7 @@ import { releaseFunds } from './finance.ts';
 import { releasePayment, sweep } from './payments.ts';
 
 /** À augmenter quand la politique change : chaque utilisateur devra l'accepter de nouveau. */
-export const PRIVACY_VERSION = 1;
+export const PRIVACY_VERSION = 2;
 
 export const address = z.object({
   name: z.string().min(2).max(80), phone: z.string().min(6).max(30), line: z.string().min(3).max(200),
@@ -127,7 +127,7 @@ export function customerRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.get('/api/orders', async req => db.q(`select o.id,o.total,o.status,o.created_at,
-    (select json_agg(json_build_object('id',so.id,'store',s.name,'storeSlug',s.slug,'status',so.status,'tracking',so.tracking,'proof',so.shipping_proof,
+    (select json_agg(json_build_object('id',so.id,'store',s.name,'storeSlug',s.slug,'status',so.status,'tracking',so.tracking,'proof',so.shipping_proof,'signedAt',so.receipt_signed_at,
        'items',(select json_agg(json_build_object('productId',i.product_id,'title',i.title,'label',i.variant_label,'quantity',i.quantity,'price',i.unit_price)) from order_items i where i.sub_order_id=so.id)) order by so.id)
      from sub_orders so join stores s on s.id=so.store_id where so.order_id=o.id) parts
     from orders o where o.buyer_id=$1 and o.status<>'cancelled' order by o.id desc limit 100`, [(await g.user(req)).id]));
@@ -138,11 +138,13 @@ export function customerRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.post<{ Params: { id: string } }>('/api/orders/parts/:id/received', async req => {
     const u = await g.user(req);
+    parse(z.object({ signed: z.literal(true, { message: 'Cochez la case pour signer l’accusé de réception' }) }), req.body);
     await db.tx(async q => {
       const s = await ownSub(q, u.id, id(req.params.id));
       if (!['shipped', 'out_for_delivery'].includes(s.status)) fail(409, 'Cette livraison ne peut pas être confirmée');
+      await q('update sub_orders set receipt_signed_at=now() where id=$1', [s.id]);
       await releaseFunds(q, s);
-      await audit(q, u.id, 'order.received', `sub_order:${s.id}`);
+      await audit(q, u.id, 'order.receipt_signed', `sub_order:${s.id}`);
     });
     return { ok: true };
   });

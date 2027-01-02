@@ -2,9 +2,9 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Keypair } from '@stellar/stellar-sdk';
 import { loadConfig } from '../src/config.ts';
 import { connect, migrate, type Db } from '../src/db.ts';
-import { adoptWallet, describeWalletEnv, autoConfirm, payoutKey, runPayouts } from '../src/payouts.ts';
+import { adoptWallet, describeWalletEnv, payoutKey, remindReceipts, runPayouts } from '../src/payouts.ts';
 import { piClient } from '../src/pi.ts';
-import { balances } from '../src/finance.ts';
+import { balances, releaseFunds } from '../src/finance.ts';
 import { fakePi } from './fake-pi.ts';
 
 const url = process.env.TEST_DATABASE_URL ?? 'postgres://market:market@localhost:5432/market_test';
@@ -30,13 +30,16 @@ afterAll(async () => { await pi.close(); await db.end(); });
 
 const balance = () => balances(db.q, store);
 
-it('ne confirme pas avant le délai', async () => {
-  await autoConfirm(ctx);
+it('ne débloque jamais l’argent sans l’accusé de l’acheteur, même après des mois', async () => {
+  await remindReceipts(ctx);
+  expect(await db.q(`select 1 from notifications where kind like 'receipt_%'`)).toEqual([]);
+  await db.q(`update sub_orders set status_at=now() - interval '300 days' where id=$1`, [part]);
+  await remindReceipts(ctx); await remindReceipts(ctx);
   expect(Number((await balance()).available)).toBe(0);
-});
-it('confirme après 7 jours sans litige', async () => {
-  await db.q(`update sub_orders set status_at=now() - interval '8 days' where id=$1`, [part]);
-  await autoConfirm(ctx);
+  expect((await db.q('select status from sub_orders where id=$1', [part]))[0].status).toBe('out_for_delivery');
+  expect(await db.q(`select 1 from notifications where kind='receipt_reminder'`)).toHaveLength(1); // un rappel, pas deux
+  expect((await db.q('select receipt_escalated_at from sub_orders where id=$1', [part]))[0].receipt_escalated_at).toBeTruthy();
+  await db.tx(q => releaseFunds(q, { id: part, store_id: store })); // signature de l'acheteur
   expect(Number((await balance()).available)).toBe(97);
 });
 it('reverse une seule fois le net au marchand', async () => {

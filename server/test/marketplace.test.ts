@@ -29,7 +29,8 @@ async function payWithPi(who: string, intent: { ref: number; amount: number }) {
 
 async function openStore(who: string, slug: string) {
   await payWithPi(who, await ok(who, 'POST', '/api/merchant/subscribe', { acceptTerms: true }));
-  const store = await ok(who, 'PUT', '/api/merchant/store', { charterAccepted: true, name: `Boutique ${slug}`, slug, country: 'Bénin', city: 'Cotonou', shipping_fee: 2, wallet_address: 'G' + 'C'.repeat(55) });
+  for (const kind of ['id_card', 'pi_menu', 'pi_kyc']) await ok(who, 'PUT', `/api/merchant/identity/${kind}`, { data: jpeg });
+  const store = await ok(who, 'PUT', '/api/merchant/store', { full_name: `Test ${who}`, identityConsent: true, charterAccepted: true, name: `Boutique ${slug}`, slug, country: 'Bénin', city: 'Cotonou', shipping_fee: 2, wallet_address: 'G' + 'C'.repeat(55) });
   expect((await call(null, 'GET', `/api/stores/${slug}`)).status).toBe(404); // invisible tant que non validée
   await ok('admin', 'POST', `/api/admin/stores/${store.id}`, { verification: 'verified' });
   return { ...store, verification: 'verified' };
@@ -52,7 +53,7 @@ beforeAll(async () => {
   await db.q('update commission_rules set rate=5 where category_id is null and store_id is null');
   pi = await fakePi();
   app = await buildApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: url, SESSION_SECRET: 'x'.repeat(40), PI_API_KEY: 'test-key', PI_API_BASE: pi.url, PI_HORIZON_URL: pi.url, APP_WALLET_ADDRESS: APP_WALLET }), db);
-  for (const name of ['admin', 'awa', 'kofi', 'client']) tokens[name] = (await ok(null, 'POST', '/api/auth/pi', { accessToken: `test-token-${name}`, privacyVersion: 1 })).token;
+  for (const name of ['admin', 'awa', 'kofi', 'client']) tokens[name] = (await ok(null, 'POST', '/api/auth/pi', { accessToken: `test-token-${name}`, privacyVersion: 2 })).token;
   await db.q(`insert into user_roles select id,'super_admin' from users where username='admin'`);
 });
 afterAll(async () => { await app.close(); await pi.close(); await db.end(); });
@@ -61,7 +62,7 @@ describe('parcours complet', () => {
   let product: number, variant: number, part: number;
 
   it('refuse un jeton Pi invalide', async () => {
-    expect((await call(null, 'POST', '/api/auth/pi', { accessToken: 'faux-jeton-123', privacyVersion: 1 })).status).toBe(401);
+    expect((await call(null, 'POST', '/api/auth/pi', { accessToken: 'faux-jeton-123', privacyVersion: 2 })).status).toBe(401);
   });
   it('exige un abonnement payé avant de créer une boutique', async () => {
     expect((await call('awa', 'PUT', '/api/merchant/store', {})).status).toBe(402);
@@ -124,8 +125,12 @@ describe('parcours complet', () => {
     expect((await call('kofi', 'POST', `/api/merchant/orders/${part}/status`, { status: 'preparing' })).status).toBe(404);
     await ok('awa', 'POST', `/api/merchant/orders/${part}/status`, { status: 'preparing' });
     await ok('awa', 'POST', `/api/merchant/orders/${part}/status`, { status: 'shipped', tracking: 'BJ123' });
-    await ok('client', 'POST', `/api/orders/parts/${part}/received`);
-    expect((await call('client', 'POST', `/api/orders/parts/${part}/received`)).status).toBe(409);
+    expect((await call('client', 'POST', `/api/orders/parts/${part}/received`, {})).status).toBe(400); // sans signature
+    expect((await call('kofi', 'POST', `/api/orders/parts/${part}/received`, { signed: true })).status).toBe(404); // pas l'acheteur
+    expect(Number((await ok('awa', 'GET', '/api/merchant/finance')).balance.available)).toBe(0);
+    await ok('client', 'POST', `/api/orders/parts/${part}/received`, { signed: true });
+    expect((await ok('client', 'GET', '/api/orders'))[0].parts[0].signedAt).toBeTruthy();
+    expect((await call('client', 'POST', `/api/orders/parts/${part}/received`, { signed: true })).status).toBe(409);
     await ok('client', 'POST', `/api/products/${product}/reviews`, { rating: 5, comment: 'Parfait' });
     expect(Number((await ok('awa', 'GET', '/api/merchant/finance')).balance.available)).toBe(97);
   });
@@ -284,6 +289,28 @@ describe('parcours complet', () => {
     expect((await call('kofi', 'POST', '/api/merchant/products', { title: 'Sans prix', category_id: 1, auto_price: true, variants: [{ label: '', stock: 1 }] })).status).toBe(400);
     expect(piPrices(1000.01, 1000, 1)).toEqual({ price: 1000.01, promo_price: 1000 });
     expect(piPrices(5000.001, 5000, 1)).toEqual({ price: 5000.001, promo_price: 5000 });
+  });
+
+  it('exige un dossier d’identité, réservé à l’administration', async () => {
+    tokens.ines = (await ok(null, 'POST', '/api/auth/pi', { accessToken: 'test-token-ines', privacyVersion: 2 })).token;
+    await payWithPi('ines', await ok('ines', 'POST', '/api/merchant/subscribe', { acceptTerms: true }));
+    const form = { charterAccepted: true, name: 'Boutique Ines', slug: 'chez-ines', country: 'Bénin', city: 'Cotonou', shipping_fee: 1 };
+    expect((await call('ines', 'PUT', '/api/merchant/store', { ...form, full_name: 'Ines Test', identityConsent: true })).status).toBe(400);
+    for (const kind of ['id_card', 'pi_menu', 'pi_kyc']) await ok('ines', 'PUT', `/api/merchant/identity/${kind}`, { data: jpeg });
+    expect((await call('ines', 'PUT', '/api/merchant/identity/id_card', { data: Buffer.from('pas une image').toString('base64') })).status).toBe(415);
+    expect((await call('ines', 'PUT', '/api/merchant/store', { ...form, full_name: 'Ines Test' })).status).toBe(400); // sans accord
+    const store = await ok('ines', 'PUT', '/api/merchant/store', { ...form, full_name: 'Ines Test', identityConsent: true });
+    const uid = store.owner_id;
+    for (const who of ['ines', 'client', 'awa', null]) expect([401, 403]).toContain((await call(who, 'GET', `/api/admin/identity/${uid}/id_card`)).status);
+    expect((await ok('admin', 'GET', `/api/admin/identity/${uid}/id_card`)).image).toMatch(/^data:image\/jpeg/);
+    expect(await db.q(`select 1 from audit_logs where action='identity.viewed'`)).toHaveLength(1);
+    expect(JSON.stringify(await ok('ines', 'GET', '/api/merchant/identity'))).not.toContain('base64');
+    await db.q('delete from identity_files where user_id=$1 and kind=$2', [uid, 'pi_kyc']);
+    expect((await call('admin', 'POST', `/api/admin/stores/${store.id}`, { verification: 'verified' })).status).toBe(409);
+    await ok('ines', 'PUT', '/api/merchant/identity/pi_kyc', { data: jpeg });
+    await ok('admin', 'POST', `/api/admin/stores/${store.id}`, { verification: 'verified' });
+    expect((await call('ines', 'PUT', '/api/merchant/identity/id_card', { data: jpeg })).status).toBe(409); // dossier contrôlé : figé
+    expect(JSON.stringify(await ok(null, 'GET', '/api/stores/chez-ines'))).not.toContain('Ines Test');
   });
 
   it('masque la boutique si l’accès marchand prend fin, sans bloquer les commandes', async () => {

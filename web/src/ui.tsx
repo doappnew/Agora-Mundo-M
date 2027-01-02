@@ -56,9 +56,10 @@ export function ProductCard({ p, to = `/store/${p.store_slug}?produit=${p.id}` }
 export const Grid = ({ items }: { items: Card[] }) => <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">{items.map(p => <ProductCard key={p.id} p={p} />)}</div>;
 
 /** Réduit la photo dans le navigateur avant envoi. */
-export async function uploadImage(file: File): Promise<string> {
+/** Image réduite en JPEG, en base64, sous la limite du serveur. */
+export async function encodeImage(file: File, size = 1200): Promise<string> {
   const bmp = await createImageBitmap(file);
-  let size = 1200, quality = 0.85, data = '';
+  let quality = 0.85, data = '';
   for (let i = 0; i < 6; i++) {
     const k = Math.min(1, size / Math.max(bmp.width, bmp.height));
     const c = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
@@ -67,5 +68,9 @@ export async function uploadImage(file: File): Promise<string> {
     if (data.length < 800_000) break;
     size *= 0.8; quality -= 0.08;
   }
+  return data;
+}
+export async function uploadImage(file: File): Promise<string> {
+  const data = await encodeImage(file);
   return (await api<{ url: string }>('/media', 'POST', { data })).url;
 }

@@ -3,7 +3,9 @@ import { lang, t } from './i18n.ts';
 import { initPi, piAuthenticate, piAuthorisePayments, PiError, waitForPi } from './pi.ts';
 
 /** Doit correspondre à la version attendue par le serveur. */
-export const PRIVACY_VERSION = 1;
+export const PRIVACY_VERSION = 2;
+/** À tenir égale à celle du serveur (rules.ts). */
+export const CHARTER_VERSION = 2;
 let token = (() => { try { return localStorage.getItem('token'); } catch { return null; } })();
 const keep = (v: string | null) => { token = v; try { v ? localStorage.setItem('token', v) : localStorage.removeItem('token'); } catch { /* session en mémoire */ } };
 

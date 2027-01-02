@@ -6,6 +6,7 @@ import { activeSubscription, amount, audit, fail, guards, id, notify, notifyRevi
 import { balances } from './finance.ts';
 import { releasePayment } from './payments.ts';
 import { piRate } from './rate.ts';
+import { identityComplete, imageMime, saveName } from './identity.ts';
 import { CURRENCIES, piPrices, releaseHeld } from './auto-price.ts';
 
 const text = (max: number) => z.string().trim().max(max).default('');
@@ -18,6 +19,7 @@ const storeBody = z.object({
   wallet_address: z.union([z.string().regex(/^G[A-Z2-7]{55}$/, 'Adresse publique Pi invalide (commence par G)'), z.literal('')]).default(''),
   logo_url: media.nullish(), banner_url: media.nullish(),
   charterAccepted: z.literal(true).optional(),
+  full_name: z.string().trim().max(120).optional(), identityConsent: z.literal(true).optional(),
   delivery_zones: z.array(z.object({ country: z.string().trim().min(2).max(60), city: text(80), fee: z.coerce.number().min(0).max(1e6), delay: text(60) })).max(40).optional(),
 });
 const productBody = z.object({
@@ -68,10 +70,7 @@ export function merchantRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!buyer && !(chat && sent < 40)) await requireSubscription(db.q, u.id);
     const { data } = parse(z.object({ data: z.string().max(900_000) }), req.body);
     const bytes = Buffer.from(data, 'base64');
-    // Le type est déduit du contenu, jamais de ce qu'annonce le client.
-    const mime = bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) ? 'image/jpeg'
-      : bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ? 'image/png'
-      : bytes.toString('ascii', 8, 12) === 'WEBP' ? 'image/webp' : fail(415, 'Image JPEG, PNG ou WebP uniquement');
+    const mime = imageMime(bytes);
     const [{ n }] = await db.q('select count(*)::int n from media where owner_id=$1', [u.id]);
     if (n >= 2000) fail(409, "Limite d'images atteinte");
     const [m] = await db.q('insert into media(owner_id,mime,bytes) values($1,$2,$3) returning id', [u.id, mime, bytes]);
@@ -96,6 +95,14 @@ export function merchantRoutes(app: FastifyInstance, ctx: Ctx) {
     try {
       return await db.tx(async q => {
         const [old] = await q('select * from stores where owner_id=$1 for update', [u.id]);
+        if (b.full_name) {
+          if (!/\S+\s+\S+/.test(b.full_name)) fail(400, 'Écrivez votre nom complet : prénom et nom');
+          if (!b.identityConsent && !(await q('select 1 from seller_identity where user_id=$1', [u.id])).length) fail(400, 'Acceptez la conservation de votre dossier d’identité');
+          await saveName(q, u.id, b.full_name);
+        }
+        // Une boutique déjà validée reste modifiable ; toute autre demande exige le dossier complet.
+        if (old?.verification !== 'verified' && !(await identityComplete(q, u.id)))
+          fail(400, 'Dossier d’identité incomplet : nom complet, pièce d’identité et les deux captures Pi sont obligatoires');
         const [s] = old
           ? await q(`update stores set ${cols.map((c, i) => `${c}=$${i + 2}`)} where id=$1 returning *`, [old.id, ...values])
           : await q(`insert into stores(owner_id,${cols}) values($1,${cols.map((_, i) => `$${i + 2}`)}) returning *`, [u.id, ...values]);
@@ -223,7 +230,7 @@ export function merchantRoutes(app: FastifyInstance, ctx: Ctx) {
   // Les commandes restent traitables même après expiration de l'abonnement.
   app.get('/api/merchant/orders', async req => {
     const { store } = await g.store(req);
-    return db.q(`select so.id,so.status,so.items_total,so.shipping_fee,so.commission,so.tracking,so.shipping_proof,o.created_at,o.address,u.username customer,
+    return db.q(`select so.id,so.status,so.items_total,so.shipping_fee,so.commission,so.tracking,so.shipping_proof,so.receipt_signed_at,o.created_at,o.address,u.username customer,
       (select json_agg(json_build_object('title',i.title,'label',i.variant_label,'quantity',i.quantity,'price',i.unit_price)) from order_items i where i.sub_order_id=so.id) items
       from sub_orders so join orders o on o.id=so.order_id join users u on u.id=o.buyer_id
       where so.store_id=$1 and o.status='paid' order by so.id desc limit 200`, [store.id]);

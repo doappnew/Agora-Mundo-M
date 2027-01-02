@@ -2,24 +2,27 @@
  *  Règle : le montant est réservé avant tout envoi, et la transaction est enregistrée avant d'être diffusée. */
 import { Account, Asset, Keypair, Memo, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
 import type { Ctx } from './http.ts';
-import { balances, releaseFunds } from './finance.ts';
-import { audit, notify } from './http.ts';
+import { balances } from './finance.ts';
+import { audit, notify, notifyReviewers } from './http.ts';
 import { flagLate } from './rules.ts';
 
-export const AUTO_CONFIRM_DAYS = { out_for_delivery: 7, shipped: 21 };
+/** Rappel tous les 3 jours ; l'administration est prévenue après 7 jours de livraison ou 21 jours d'expédition. */
+export const RECEIPT_DAYS = { reminder: 3, out_for_delivery: 7, shipped: 21 };
 const VALIDITY = 180; // secondes
 const onMainnet = (ctx: Ctx) => ctx.config.PI_HORIZON_URL.includes('mainnet');
 
-/** Sans confirmation de l'acheteur ni litige, la livraison est considérée comme reçue. */
-export const autoConfirm = (ctx: Ctx) => ctx.db.tx(async q => {
-  const due = await q(`select so.id, so.store_id from sub_orders so where
-      ((so.status='out_for_delivery' and so.status_at < now() - make_interval(days => $1))
-    or (so.status='shipped' and so.status_at < now() - make_interval(days => $2)))
-    and not exists(select 1 from reports r where r.sub_order_id=so.id and r.status='open' and r.kind<>'buyer')
-    for update of so skip locked limit 100`, [AUTO_CONFIRM_DAYS.out_for_delivery, AUTO_CONFIRM_DAYS.shipped]);
-  for (const s of due) {
-    await releaseFunds(q, s);
-    await audit(q, null, 'order.auto_confirmed', `sub_order:${s.id}`);
+/** Seul l'accusé signé par l'acheteur libère l'argent. Ici on le lui rappelle, puis on prévient l'administration : rien n'est débloqué. */
+export const remindReceipts = (ctx: Ctx) => ctx.db.tx(async q => {
+  const due = await q(`select so.id,o.buyer_id,s.name store, (so.receipt_escalated_at is null and so.status_at < now() - make_interval(days => case so.status when 'shipped' then $3::int else $2::int end)) escalate
+    from sub_orders so join orders o on o.id=so.order_id join stores s on s.id=so.store_id
+    where so.status in ('shipped','out_for_delivery')
+      and so.status_at < now() - make_interval(days => case so.status when 'shipped' then 7 else 1 end)
+      and (so.receipt_reminded_at is null or so.receipt_reminded_at < now() - make_interval(days => $1::int))
+    for update of so skip locked limit 100`, [RECEIPT_DAYS.reminder, RECEIPT_DAYS.out_for_delivery, RECEIPT_DAYS.shipped]);
+  for (const o of due) {
+    await q('update sub_orders set receipt_reminded_at=now(), receipt_escalated_at=case when $2 then now() else receipt_escalated_at end where id=$1', [o.id, o.escalate]);
+    await notify(q, o.buyer_id, 'receipt_reminder', { subOrder: o.id });
+    if (o.escalate) await notifyReviewers(q, { store: o.store, subOrder: o.id }, 'receipt_missing');
   }
 });
 
@@ -165,7 +168,7 @@ export function startJobs(ctx: Ctx, log: (e: unknown) => void) {
   const tick = async () => {
     if (busy) return;
     busy = true;
-    try { await ctx.db.tx(flagLate); await autoConfirm(ctx); await runPayouts(ctx); } catch (e) { log(e); }
+    try { await ctx.db.tx(flagLate); await remindReceipts(ctx); await runPayouts(ctx); } catch (e) { log(e); }
     busy = false;
   };
   setInterval(tick, 30_000).unref();

@@ -37,6 +37,13 @@ function Dashboard() {
   const L: [string, string, boolean?][] = [['users', 'Utilisateurs'], ['customers', 'Clients'], ['merchants', 'Marchands'], ['active_stores', 'Boutiques actives'], ['suspended_stores', 'Boutiques suspendues'], ['pending_stores', 'Boutiques à valider'], ['new_stores', 'Nouvelles boutiques (30 j)'], ['products', 'Produits'], ['orders', 'Commandes payées'], ['volume', 'Volume des ventes', true], ['commissions', 'Commissions', true], ['subscriptions', 'Inscriptions encaissées', true], ['due_pending', 'Dû en attente', true], ['due_available', 'Dû disponible', true], ['paid_out', 'Reversements réalisés', true], ['pending_payments', 'Paiements en attente'], ['failed_payments', 'Paiements annulés'], ['review_payments', 'Paiements à examiner']];
   return <State data={data} error={error}>{() => <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{L.map(([k, l, money]) => <Stat key={k} label={l} value={money ? pi(data[k]) : data[k]} />)}</div>}</State>;
 }
+const DOCS = [['id_card', 'Pièce d’identité'], ['pi_menu', 'Menu Pi Network'], ['pi_kyc', 'KYC Pi']] as const;
+function IdentityFile({ userId, kind, label }: { userId: number; kind: string; label: string }) {
+  const [image, setImage] = useState('');
+  const { run, busy } = useAction();
+  return <div className="w-full"><button className="btn-soft !px-3 !py-1" disabled={busy} onClick={() => image ? setImage('') : run(async () => setImage((await api(`/admin/identity/${userId}/${kind}`)).image))}>🔎 {t(label)}</button>
+    {image && <img src={image} alt={t(label)} className="mt-2 w-full rounded-xl" />}</div>;
+}
 const StoreList = () => <List search path="/admin/stores" row={(s, act) => {
   const review = (verification: string, note?: string) => act(`/admin/stores/${s.id}`, 'POST', { verification, note });
   const state = s.verification === 'verified' ? 'Validée' : s.review_note ? 'Refusée' : 'En attente de validation';
@@ -45,6 +52,9 @@ const StoreList = () => <List search path="/admin/stores" row={(s, act) => {
     <dl className="grid w-full grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px]">{[['Pays', s.country], ['Ville', s.city], ['Adresse', s.address], ['Contact', s.contact], ['Description', s.description], ['À propos', s.about],
       ['Zones de livraison', s.delivery_zones.map((z: any) => `${[z.city, z.country].filter(Boolean).join(', ')} : ${z.fee} Pi`).join(' ; ')], ['Portefeuille', s.wallet_address], ['Motif du refus', s.review_note]]
       .filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="text-ink/60">{t(k)}</dt><dd className="break-all">{v}</dd></div>)}</dl>
+    <div className="w-full space-y-1 rounded-lg bg-cream p-2 text-[13px]"><strong>🛡 {t('Identité')} : {s.full_name ?? '—'}</strong>
+      <p>{t('Vérifiez que le nom correspond à la pièce, que le pseudo est bien')} @{s.owner} {t('et que le KYC est « Vérifié ».')}</p>
+      {DOCS.map(([k, label]) => s.identity.includes(k) ? <IdentityFile key={k} userId={s.owner_id} kind={k} label={label} /> : <p key={k} className="text-coral">✗ {t(label)} : {t('manquant')}</p>)}</div>
     <p className="w-full rounded-lg bg-cream p-2 text-[13px]">{t('Suivi')} : {s.delivered} {t('livrées')} · {s.disputes} {t('litiges')} · {s.late} {t('retards')} · {s.refunds} {t('remboursées')} · ★ {s.rating ?? '—'}<br />{s.charter_accepted_at ? `✓ ${t('Charte acceptée le')} ${date(s.charter_accepted_at)}` : t('Charte non acceptée')}</p>
     {s.disputes >= 3 && <p className="w-full font-bold text-coral">⚠ {t('À examiner : 3 litiges ou plus')}</p>}
     {s.verification !== 'verified' && <><button className="btn !py-1.5" onClick={() => review('verified')}>{t('Valider la boutique')}</button>
@@ -115,6 +125,10 @@ function Payouts() {
     {data.history.map((p: any) => <p key={p.id} className="break-all text-xs">{date(p.created_at)} · {p.store} · {pi(p.amount)} · {p.txid}</p>)}
   </div>}</State>;
 }
+const Receipts = () => <><p className="card mb-3 text-sm">{t('Colis envoyés dont le client n’a pas encore signé l’accusé. L’argent reste bloqué. Le client est relancé tous les 3 jours.')}</p>
+  <List path="/admin/receipts" row={(o, act) => <><Grow><strong>{o.store}</strong> → @{o.buyer} · {pi(o.total)}<br />{status(o.status)} · {date(o.status_at)}{o.tracking && ` · ${t('Suivi')} : ${o.tracking}`}{o.phone && <><br />☎ {o.phone}</>}</Grow>
+    {o.shipping_proof && <a className="text-xs underline" href={o.shipping_proof} target="_blank" rel="noreferrer">{t('Photo de l’envoi')}</a>}
+    {o.late ? <Btn onClick={() => confirm(t('Ouvrir un dossier ? Le client et le vendeur pourront s’expliquer, puis vous déciderez.')) && act(`/admin/receipts/${o.id}/open`, 'POST', {})}>{t('Ouvrir un dossier')}</Btn> : <span className="chip">{t('Dans les délais')}</span>}</>} /></>;
 const Reports = () => <List path="/admin/reports" row={(r, act) => {
   const close = (outcome: string) => { const note = prompt(t('Note de décision')); if (!note) return; const txid = outcome === 'refunded' ? prompt(t('TXID du remboursement déjà effectué')) : undefined; if (txid !== null) act(`/admin/reports/${r.id}`, 'POST', { outcome, note, txid: txid?.trim() }); };
   return <>{r.kind === 'dispute' && <Dispute subId={r.sub_order_id} />}<Grow><span className="chip">{r.kind === 'dispute' ? t('Litige') : r.kind === 'buyer' ? t('Acheteur signalé') : t('Signalement')}</span> {r.kind === 'buyer' ? `@${r.buyer} (${t('par')} ${r.store_name})` : `@${r.username}`} · {r.product ?? (r.total && pi(r.total))}{r.kind === 'dispute' && ` · ${r.store_name}`} <p>{r.reason}</p>{r.resolution && <em>{r.resolution}</em>}</Grow>
@@ -131,7 +145,7 @@ function SupportInbox() {
 }
 
 export function Admin() {
-  const tabs: [string, string, () => ReactNode][] = [['', 'Vue générale', Dashboard], ['stores', 'Boutiques', Stores], ['products', 'Produits', Products], ['categories', 'Catégories', Categories], ['plans', 'Inscription', Plans], ['commissions', 'Commissions', Commissions], ['payouts', 'Reversements', Payouts], ['reports', 'Litiges', Reports], ['users', 'Utilisateurs', Users], ['support', 'Assistance', SupportInbox], ['payments', 'Paiements', Payments], ['audit', 'Journal', Audit]];
+  const tabs: [string, string, () => ReactNode][] = [['', 'Vue générale', Dashboard], ['stores', 'Boutiques', Stores], ['products', 'Produits', Products], ['categories', 'Catégories', Categories], ['plans', 'Inscription', Plans], ['commissions', 'Commissions', Commissions], ['payouts', 'Reversements', Payouts], ['receipts', 'Accusés', Receipts], ['reports', 'Litiges', Reports], ['users', 'Utilisateurs', Users], ['support', 'Assistance', SupportInbox], ['payments', 'Paiements', Payments], ['audit', 'Journal', Audit]];
   const Inner = () => {
     const { me } = useSession();
     if (!me!.roles.some(r => r !== 'merchant')) return <p className="card">{t('Accès réservé à l’administration.')}</p>;

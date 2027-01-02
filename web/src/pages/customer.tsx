@@ -64,6 +64,19 @@ function CartView() {
 }
 export const Cart = () => <div className="space-y-4"><h1 className="text-3xl">{t('Panier')}</h1><Guard><CartView /></Guard></div>;
 
+const moment = (d: string) => new Date(d).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' });
+function Receipt({ id, done }: { id: number; done: () => void }) {
+  const [signed, setSigned] = useState(false);
+  const { run, busy } = useAction();
+  return (
+    <form className="mt-3 space-y-2 rounded-xl border-2 border-promo bg-white p-3" onSubmit={e => { e.preventDefault(); run(() => api(`/orders/parts/${id}/received`, 'POST', { signed }), t('Accusé de réception signé')).then(ok => ok && done()); }}>
+      <p className="font-bold">✍ {t('Accusé de réception')}</p>
+      <p className="text-xs">{t('Signez seulement quand vous avez le colis en main et que vous l’avez vérifié, devant le livreur si possible. Votre signature libère l’argent au vendeur et ne peut pas être annulée.')}</p>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" required className="mt-1" checked={signed} onChange={e => setSigned(e.target.checked)} /><span>{t('J’ai reçu le colis et je l’ai vérifié.')}</span></label>
+      <button className="btn-hot w-full" disabled={!signed || busy}>{t('Signer l’accusé de réception')}</button>
+    </form>
+  );
+}
 function OrderList() {
   const { data, error, reload } = useApi<any[]>('/orders');
   const { run, busy } = useAction();
@@ -77,9 +90,10 @@ function OrderList() {
         <div className="mt-2 flex gap-2">
           {s.proof && <a className="text-xs underline" href={s.proof} target="_blank" rel="noreferrer">{t('Photo de l’envoi')}</a>}
           {(s.status === 'disputed' || s.status === 'refunded') && <Dispute subId={s.id} />}
-          {['shipped', 'out_for_delivery'].includes(s.status) && <button className="btn !py-1.5" disabled={busy} onClick={() => confirm(t('Confirmer la réception ? Les fonds seront libérés au marchand.')) && run(() => api(`/orders/parts/${s.id}/received`, 'POST', {})).then(reload)}>{t('J’ai reçu le colis')}</button>}
+          {s.signedAt && <span className="text-xs font-bold text-leaf">✍ {t('Accusé de réception signé le')} {moment(s.signedAt)}</span>}
           {['paid', 'preparing', 'shipped', 'out_for_delivery'].includes(s.status) && <button className="btn-soft !py-1.5" onClick={() => { const reason = prompt(t('Décrivez le problème (10 caractères minimum)')); if (reason) run(() => api(`/orders/parts/${s.id}/dispute`, 'POST', { reason }), t('Litige ouvert')).then(reload); }}>{t('Signaler un problème')}</button>}
         </div>
+        {['shipped', 'out_for_delivery'].includes(s.status) && <Receipt id={s.id} done={reload} />}
       </div>)}
     </div>)}</> : <Empty>{t('Aucune commande pour le moment.')}</Empty>}</State>
   );
@@ -92,7 +106,7 @@ function FavoriteList() {
 }
 export const Favorites = () => <div className="space-y-4"><h1 className="text-3xl">{t('Favoris')}</h1><Guard><FavoriteList /></Guard></div>;
 
-const NOTIFICATIONS: Record<string, string> = { order_paid: 'Votre paiement est confirmé', new_order: 'Nouvelle commande', order_status: 'Votre commande avance', subscription_paid: 'Vous êtes marchand à vie', funds_available: 'Fonds disponibles', payout: 'Reversement effectué', message: 'Nouveau message', dispute: 'Un litige a été ouvert', report_closed: 'Votre dossier est clos', pi_rate_hold: 'Cours de Pi inhabituel : vos prix automatiques sont en pause (Ma boutique)', pi_rate: 'Le cours de Pi a beaucoup bougé : vérifiez les prix de vos produits (Ma boutique)', store_reminder: 'Rappel : envoyez la demande de votre boutique (Ma boutique)', store_approved: 'Félicitations ! Votre boutique a été créée avec succès', store_moderated: 'Le statut de votre boutique a changé', store_pending: 'Une boutique attend votre validation', seller_alert: 'Une boutique atteint 3 litiges ou plus', buyer_report: 'Un vendeur signale un acheteur', support: 'Nouveau message à l’assistance', support_reply: 'L’assistance vous a répondu' };
+const NOTIFICATIONS: Record<string, string> = { order_paid: 'Votre paiement est confirmé', new_order: 'Nouvelle commande', order_status: 'Votre commande avance', subscription_paid: 'Vous êtes marchand à vie', funds_available: 'Fonds disponibles', payout: 'Reversement effectué', message: 'Nouveau message', dispute: 'Un litige a été ouvert', report_closed: 'Votre dossier est clos', receipt_reminder: 'Avez-vous reçu votre colis ? Signez l’accusé de réception (Gérer les commandes)', receipt_missing: 'Un client n’a pas signé son accusé de réception (Administration, Accusés)', pi_rate_hold: 'Cours de Pi inhabituel : vos prix automatiques sont en pause (Ma boutique)', pi_rate: 'Le cours de Pi a beaucoup bougé : vérifiez les prix de vos produits (Ma boutique)', store_reminder: 'Rappel : envoyez la demande de votre boutique (Ma boutique)', store_approved: 'Félicitations ! Votre boutique a été créée avec succès', store_moderated: 'Le statut de votre boutique a changé', store_pending: 'Une boutique attend votre validation', seller_alert: 'Une boutique atteint 3 litiges ou plus', buyer_report: 'Un vendeur signale un acheteur', support: 'Nouveau message à l’assistance', support_reply: 'L’assistance vous a répondu' };
 const ICONS = {
   orders: 'M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h4', chat: 'M4 4h16v13H9l-5 4zM8 9h8M8 13h5', cart: 'M3 4h3l2 11h10l2-8H7M9 20h.01M18 20h.01',
   heart: 'M12 20s-8-4.500-8-10.500a4.500 4.500 0 0 1 8-2.800 4.500 4.500 0 0 1 8 2.800C20 15.500 12 20 12 20z', shop: 'M4 10v10h16V10M3 10l2-6h14l2 6zM9 20v-5h6v5',

@@ -1,8 +1,8 @@
 export const LEGAL: Record<string, [string, string[]]> = {
-  merchants: ['Conditions applicables aux marchands', ['L’inscription marchand se paie une seule fois en Pi et reste valable à vie. Aucun abonnement.', 'Une commission est prélevée sur chaque vente et apparaît dans votre registre.', 'Les fonds deviennent disponibles quand l’acheteur confirme la réception, puis sont reversés par l’administration.', 'Une boutique n’est visible qu’après validation par l’administrateur, qui examine le formulaire d’inscription. Un changement de nom ou de portefeuille demande une nouvelle validation.', 'La boutique peut être suspendue en cas de non-respect des règles.']],
-  charter: ['Charte des vendeurs et des acheteurs', ['Vendeurs : décrivez vos produits avec exactitude, avec de vraies photos. La contrefaçon et les produits illégaux ou dangereux sont interdits.', 'Vendeurs : expédiez au plus tard 7 jours après le paiement. Passé ce délai, la commande passe en litige et l’acheteur doit être remboursé.', 'Vendeurs : pour déclarer un envoi, donnez un numéro de suivi ou une photo. Une fausse déclaration d’envoi est une fraude.', 'Vendeurs : ne demandez jamais un paiement en dehors de l’application et ne demandez jamais la phrase secrète Pi d’un client.', 'Acheteurs : donnez une adresse exacte, réceptionnez vos colis et confirmez la réception dès qu’elle a lieu. Les faux litiges sont interdits.', 'Tous : restez courtois dans les messages. Les insultes, menaces et discriminations sont interdites.', 'Litiges : chacun présente ses explications et ses photos dans le dossier. L’administration décide : paiement au vendeur ou remboursement.', 'Argent : le vendeur n’est payé qu’après la réception confirmée. Sans confirmation ni litige, elle l’est automatiquement 7 jours après la mise en livraison, ou 21 jours après l’expédition.', 'Sanctions : avertissement, retrait de la validation, suspension de la boutique ou blocage du compte. À partir de 3 litiges, la boutique est examinée.']],
-  help: ['Centre d’assistance', ['Commander : ouvrez un produit dans la galerie du vendeur, touchez « Passer la commande », choisissez votre pays de livraison puis payez en Pi.', 'Parler au vendeur : touchez « Discuter en ligne » sur le produit. Vos conversations sont dans « Messages ».', 'Recevoir : quand le colis arrive, ouvrez « Gérer les commandes » et touchez « J’ai reçu le colis ».', 'Un problème : avant de confirmer la réception, touchez « Signaler un problème » sur la commande. L’administration examine le litige.', 'Vendre : ouvrez « Comment vendre sur Agora Mundo », créez votre boutique et indiquez vos zones de livraison.', 'Ne communiquez jamais votre phrase secrète Pi, à personne.']],
-  refunds: ['Livraison et remboursement', ['Chaque marchand fixe ses frais et sa politique de livraison et de retour.', 'En cas de litige, l’administration examine le dossier. Un remboursement est exécuté sur la blockchain Pi et tracé.', 'Sans confirmation ni litige, la réception est confirmée automatiquement 7 jours après la mise en livraison (21 jours après l’expédition). Signalez tout problème avant ce délai.']],
+  merchants: ['Conditions applicables aux marchands', ['L’inscription marchand se paie une seule fois en Pi et reste valable à vie. Aucun abonnement.', 'Une commission est prélevée sur chaque vente et apparaît dans votre registre.', 'Les fonds deviennent disponibles quand l’acheteur signe l’accusé de réception, puis sont reversés par l’administration.', 'Une boutique n’est visible qu’après validation par l’administrateur, qui examine le formulaire d’inscription. Un changement de nom ou de portefeuille demande une nouvelle validation.', 'La boutique peut être suspendue en cas de non-respect des règles.']],
+  charter: ['Charte des vendeurs et des acheteurs', ['Vendeurs : avant l’ouverture de la boutique, envoyez votre nom complet, une photo de votre pièce d’identité et les deux captures Pi demandées. Un faux document entraîne le blocage du compte.', 'Vendeurs : décrivez vos produits avec exactitude, avec de vraies photos. La contrefaçon et les produits illégaux ou dangereux sont interdits.', 'Vendeurs : expédiez au plus tard 7 jours après le paiement. Passé ce délai, la commande passe en litige et l’acheteur doit être remboursé.', 'Vendeurs : pour déclarer un envoi, donnez un numéro de suivi ou une photo. Une fausse déclaration d’envoi est une fraude.', 'Vendeurs : ne demandez jamais un paiement en dehors de l’application et ne demandez jamais la phrase secrète Pi d’un client.', 'Acheteurs : donnez une adresse exacte, réceptionnez vos colis et signez l’accusé de réception dès que vous avez vérifié le colis. Les faux litiges sont interdits.', 'Tous : restez courtois dans les messages. Les insultes, menaces et discriminations sont interdites.', 'Litiges : chacun présente ses explications et ses photos dans le dossier. L’administration décide : paiement au vendeur ou remboursement.', 'Argent : le vendeur n’est payé qu’après la signature de l’accusé de réception par l’acheteur. Sans signature, l’argent reste bloqué, sans limite de temps. Après 7 jours de livraison ou 21 jours d’expédition, l’administration peut ouvrir un dossier et décider.', 'Sanctions : avertissement, retrait de la validation, suspension de la boutique ou blocage du compte. À partir de 3 litiges, la boutique est examinée.']],
+  help: ['Centre d’assistance', ['Commander : ouvrez un produit dans la galerie du vendeur, touchez « Passer la commande », choisissez votre pays de livraison puis payez en Pi.', 'Parler au vendeur : touchez « Discuter en ligne » sur le produit. Vos conversations sont dans « Messages ».', 'Recevoir : quand le colis arrive, ouvrez « Gérer les commandes », vérifiez le colis, puis signez l’accusé de réception.', 'Un problème : avant de confirmer la réception, touchez « Signaler un problème » sur la commande. L’administration examine le litige.', 'Vendre : ouvrez « Comment vendre sur Agora Mundo », créez votre boutique et indiquez vos zones de livraison.', 'Ne communiquez jamais votre phrase secrète Pi, à personne.']],
+  refunds: ['Livraison et remboursement', ['Chaque marchand fixe ses frais et sa politique de livraison et de retour.', 'En cas de litige, l’administration examine le dossier. Un remboursement est exécuté sur la blockchain Pi et tracé.', 'L’argent reste bloqué tant que l’acheteur n’a pas signé l’accusé de réception. Signalez tout problème avant de signer.']],
 };
 
 /** Documents acceptés avant la connexion. */
@@ -27,7 +27,7 @@ export const TERMS: [string, string[]][] = [
   ]],
   ['Conditions pour les acheteurs', [
     'Donnez un nom, un téléphone et une adresse de livraison exacts.',
-    'Réceptionnez vos colis et confirmez la réception dès qu’elle a lieu.',
+    'Réceptionnez vos colis et signez l’accusé de réception dès que vous avez vérifié le colis.',
     'Signalez tout problème avant de confirmer la réception. Les faux litiges sont interdits.',
   ]],
   ['Conditions pour les vendeurs', [
@@ -41,8 +41,8 @@ export const TERMS: [string, string[]][] = [
   ]],
   ['Commission et versement au vendeur', [
     'Une commission est prélevée sur chaque vente et apparaît dans le registre du vendeur.',
-    'Le vendeur n’est payé qu’après la réception confirmée. Les fonds disponibles lui sont ensuite reversés sur le portefeuille déclaré.',
-    'Sans confirmation ni litige, la réception est confirmée automatiquement 7 jours après la mise en livraison, ou 21 jours après l’expédition.',
+    'Le vendeur n’est payé qu’après la signature de l’accusé de réception. Les fonds disponibles lui sont ensuite reversés sur le portefeuille déclaré.',
+    'Sans signature de l’accusé de réception, l’argent reste bloqué, sans limite de temps. Après 7 jours de livraison ou 21 jours d’expédition, l’administration peut ouvrir un dossier et décider.',
   ]],
   ['Produits et comportements interdits', [
     'Sont interdits : les produits illégaux, dangereux, volés ou contrefaits, les armes, les drogues et tout contenu pornographique, violent ou haineux.',
@@ -75,6 +75,7 @@ export const PRIVACY: [string, string[]][] = [
     'De Pi Network : votre identifiant pour cette application et votre pseudo. Nous ne demandons ni e-mail, ni mot de passe, ni phrase secrète.',
     'Pour vos commandes : votre nom, votre téléphone, votre adresse de livraison, les articles, les montants et les références de paiement.',
     'Pour les vendeurs : le nom et la description de la boutique, la ville, le pays, les contacts, les photos, les zones de livraison et l’adresse publique du portefeuille.',
+    'Pour vérifier les vendeurs et prévenir la fraude : le nom complet, une photo de la pièce d’identité, et deux captures de l’application Pi Network (pseudo et état du KYC). Seule l’administration peut les consulter, et chaque consultation est enregistrée.',
     'Vos messages aux vendeurs et à l’assistance, les photos envoyées, vos avis, signalements et dossiers de litige.',
     'Votre dernière activité, pour afficher « En ligne », et la lecture de vos messages, pour afficher « Lu ».',
     'Des journaux techniques (par exemple l’adresse IP) pour la sécurité.',
@@ -97,6 +98,7 @@ export const PRIVACY: [string, string[]][] = [
   ]],
   ['Conservation et sécurité', [
     'Les données sont conservées tant que le compte sert, puis le temps nécessaire aux litiges et aux obligations légales. Les écritures comptables sont conservées.',
+    'Le dossier d’identité d’un vendeur est conservé tant que sa boutique existe, puis le temps nécessaire aux litiges et aux obligations légales.',
     'La connexion est chiffrée et les accès sont limités. Aucun système n’est cependant sûr à 100 %.',
   ]],
   ['Vos droits', [

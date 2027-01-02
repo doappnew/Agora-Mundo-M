@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { amount, audit, fail, guards, id, notify, parse, type Ctx } from './http.ts';
 import { balances, releaseFunds } from './finance.ts';
 import { reindex } from './merchant.ts';
+import { identityComplete } from './identity.ts';
+import { openDispute, UNSIGNED } from './rules.ts';
 
 export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
   const { db, pi, config } = ctx;
@@ -62,10 +64,11 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     const { q = '' } = parse(z.object({ q: z.string().max(60).optional() }), req.query);
     // Tout le formulaire d'inscription est renvoyé ; les boutiques à examiner viennent en premier.
     return db.q(`select s.id,s.slug,s.name,s.country,s.city,s.address,s.contact,s.description,s.about,s.logo_url,s.wallet_address,
-      s.shipping_fee,s.delivery_zones,s.status,s.verification,s.review_note,u.username owner,
+      s.shipping_fee,s.delivery_zones,s.status,s.verification,s.review_note,u.username owner,s.owner_id,(select full_name from seller_identity where user_id=s.owner_id) full_name,
+      (select coalesce(json_agg(kind),'[]') from identity_files where user_id=s.owner_id) identity,
       (select count(*)::int from products where store_id=s.id and status='published') products,
       s.charter_accepted_at,
-      (select count(*)::int from reports r join sub_orders so on so.id=r.sub_order_id where so.store_id=s.id and r.kind='dispute') disputes,
+      (select count(*)::int from reports r join sub_orders so on so.id=r.sub_order_id where so.store_id=s.id and r.kind='dispute' and r.reason<>'${UNSIGNED}') disputes,
       (select count(*)::int from reports r join sub_orders so on so.id=r.sub_order_id where so.store_id=s.id and r.reason like 'Non expédié%') late,
       (select count(*)::int from sub_orders where store_id=s.id and status='refunded') refunds,
       (select count(*)::int from sub_orders where store_id=s.id and status='delivered') delivered,
@@ -77,6 +80,8 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     const u = await g.role(req, 'moderator');
     const b = parse(z.object({ status: z.enum(['active', 'suspended']).optional(), verification: z.enum(['verified', 'unverified']).optional(), note: z.string().trim().min(3).max(300).optional() }), req.body);
     await db.tx(async q => {
+      const [owner] = await q('select owner_id from stores where id=$1', [id(req.params.id)]);
+      if (b.verification === 'verified' && owner && !(await identityComplete(q, owner.owner_id))) fail(409, 'Dossier d’identité incomplet : demandez au vendeur de l’envoyer avant de valider');
       const [s] = await q('update stores set status=coalesce($2,status), verification=coalesce($3,verification) where id=$1 returning owner_id', [id(req.params.id), b.status ?? null, b.verification ?? null]);
       if (!s) fail(404, 'Boutique introuvable');
       if (b.verification) await q('update stores set review_note=$2 where id=$1', [id(req.params.id), b.verification === 'verified' ? null : b.note ?? null]);
@@ -222,6 +227,25 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
       await q(`insert into ledger_entries(account,store_id,kind,amount,payout_id) values('merchant_available',$1,'payout',-$2::numeric,$3)`, [s.id, b.amount, p.id]);
       await audit(q, u.id, 'payout.recorded', `store:${s.id}`, b);
       await notify(q, s.owner_id, 'payout', { amount: b.amount, txid: b.txid });
+    });
+    return { ok: true };
+  });
+
+  // Colis partis dont l'accusé n'est pas signé : l'argent est bloqué.
+  app.get('/api/admin/receipts', async req => {
+    await g.role(req, 'moderator', 'finance');
+    return db.q(`select so.id,so.status,so.status_at,so.tracking,so.shipping_proof,so.receipt_escalated_at is not null late,so.items_total+so.shipping_fee total,
+      bu.username buyer,o.address->>'phone' phone,st.name store from sub_orders so join orders o on o.id=so.order_id join users bu on bu.id=o.buyer_id join stores st on st.id=so.store_id
+      where so.status in ('shipped','out_for_delivery') order by so.status_at limit 200`);
+  });
+  app.post<P>('/api/admin/receipts/:id/open', async req => {
+    const u = await g.role(req, 'moderator', 'finance');
+    await db.tx(async q => {
+      const [s] = await q(`select so.id,so.store_id,o.buyer_id from sub_orders so join orders o on o.id=so.order_id where so.id=$1 and so.status in ('shipped','out_for_delivery') and so.receipt_escalated_at is not null for update of so`, [id(req.params.id)]);
+      if (!s) fail(409, 'Le délai n’est pas encore passé, ou le client a déjà signé');
+      await openDispute(q, s as any, s.buyer_id, UNSIGNED);
+      await notify(q, s.buyer_id, 'dispute', { subOrder: s.id });
+      await audit(q, u.id, 'order.unsigned_opened', `sub_order:${s.id}`);
     });
     return { ok: true };
   });
